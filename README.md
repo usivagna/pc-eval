@@ -2,7 +2,7 @@
 
 Tells you, in plain language, whether your Windows PC is good or bad, and why.
 
-https://github.com/user-attachments/assets/3e0cec96-ce5d-41f4-9ccc-b0af062b3ff1
+https://github.com/user-attachments/assets/02dc0849-791d-418b-8017-d67d0f593feb
 
 ## Get it
 
@@ -31,8 +31,12 @@ To remove it, go to **Settings > Apps > Installed apps**.
 - **Screen sharpness check:** open *Display* to change the screen size or how far away you
   sit, and see whether you could still pick out single dots (what Apple calls "Retina").
 
-**Compare laptops** scores up to three new laptops next to your PC, using the same rules.
-Every spec is one click away.
+**Compare laptops** scores three new computers next to your PC, using the same rules.
+
+- **Choose any of 317 Windows laptops and 15 Macs.** Select a laptop's name to open the list. Search it by
+  name, brand or chip, or narrow it down by brand, price and kind.
+- **See every spec side by side,** with a check mark on the best one. **See in store** opens the page
+  the price came from.
 
 **Compare with Macs** says for each Mac whether it or your PC is ahead, and on what.
 
@@ -45,7 +49,7 @@ Every spec is one click away.
 | Display | 20% | Sharpness at your distance, color range, refresh rate, HDR |
 | Graphics | 15% | 3DMark Time Spy averages for that chip |
 | Storage | 10% | Kind of drive and size |
-| AI | 10% | NPU speed. Windows' AI features need 40 TOPS and 16 GB of memory |
+| AI | 10% | NPU speed. Windows' AI features need 40 TOPS and 16 GB of memory. Macs go by memory, because Apple gives no speed for its newest AI chips |
 
 | Score | 1–2 | 3–4 | 5–6 | 7–8 | 9–10 |
 |-------|-----|-----|-----|-----|------|
@@ -64,7 +68,12 @@ Everything was last checked in **December 2026**.
 | Processor speeds | Geekbench 6 averages from Notebookcheck and EveryMac |
 | Graphics speeds | 3DMark Time Spy averages from Notebookcheck. Macs can't run that test, so theirs are worked out from 3DMark Steel Nomad Light |
 | 15 Macs | Specs and US prices from apple.com, for the cheapest version of each |
-| 9 Windows laptops | Specs and US prices from the maker or a store that sells it, for one exact version of each |
+| 317 Windows laptops | Specs from the makers' own sites, Best Buy and, for a few screens, published reviews. Each is the cheapest version we found new, at the US price of the store it links to |
+
+The laptops are from Acer, Alienware, ASUS, Dell, Framework, Gigabyte, HP, Lenovo, LG, Microsoft, MSI,
+Razer and Samsung. Chromebooks, refurbished PCs and anything that wasn't on sale are left out. When a
+detail isn't published, the app says so. A screen with no stated refresh rate or color range is scored
+as a basic one.
 
 ---
 
@@ -88,11 +97,11 @@ src/
 │   │   ├── GraphicsLogic.cs          # Graphics chips: speed
 │   │   ├── DisplayLogic.cs           # EDID parsing, color range, pixel density
 │   │   ├── MacLineupLogic.cs         # Mac data and comparison
-│   │   ├── OemCatalogLogic.cs        # Scores catalog laptops with the same rules
+│   │   ├── OemCatalogLogic.cs        # Scores, searches and sorts the laptops and Macs
 │   │   ├── PcSnapshotService.cs      # Checks the PC once, shared by every page
 │   │   └── *Service.cs               # Read the hardware on each operating system
 │   ├── ViewModels/                   # One per page, plus one per row
-│   ├── Views/                        # OverviewPage ("Your PC"), OemComparePage, MacLineupPage
+│   ├── Views/                        # OverviewPage ("Your PC"), OemComparePage, LaptopPickerPage, MacLineupPage
 │   ├── Resources/Raw/oem-catalog.json  # Laptops on the comparison page
 │   └── Platforms/
 │       ├── Windows/WindowsHardware.cs  # Reads hardware with Win32 and registry calls
@@ -106,7 +115,8 @@ New chips and laptops come out all the time, so check these about once a year:
 
 - **Chips:** the tables in `ProcessorLogic.cs` and `GraphicsLogic.cs`.
 - **Macs:** the list in `MacLineupLogic.cs`.
-- **Windows laptops:** `Resources/Raw/oem-catalog.json`.
+- **Windows laptops:** `Resources/Raw/oem-catalog.json`, one per line. Leave out whatever the maker doesn't say.
+  The tests fail if a laptop has a processor the app has no figures for.
 - **What counts as good:** the scoring rules and wording in `PcScoreLogic.cs`.
 - **The date people see:** at the bottom of `OemComparePage.xaml`, at the top of `MacLineupPage.xaml`, and above.
 

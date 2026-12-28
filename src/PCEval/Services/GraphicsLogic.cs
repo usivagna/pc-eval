@@ -62,7 +62,12 @@ public static class GraphicsLogic
         (@"intel graphics", 1900),
 
         // ── Qualcomm ──────────────────────────────────────────────────────
-        (@"x2-9\d", 3700), (@"x2-8\d|x2e", 2650), (@"x2-\d\d|x2p", 1380), (@"x1-45|x1p\D?4|x126", 930), (@"adreno x1|x1e|x1p", 1850), (@"adreno", 650),
+        (@"x2-9\d", 3700), (@"x2-8\d|x2e", 2650), (@"x2-\d\d|x2p", 1380), (@"x1-45|x1p\D?4|x126", 930), (@"adreno x1|x1e|x1p", 1850), (@"adreno 6[0-4]\d", 300), (@"adreno", 650),
+
+        // ── Apple. Macs can't run Time Spy, so this is their Steel Nomad Light score times 1.05,
+        // which is how the two tests relate on chips that run both ─────────
+        (@"apple a18 pro", 1900), (@"apple m5 8-core", 4600), (@"apple m5 10-core", 5300), (@"apple m6 10-core", 6100), (@"apple m6 12-core", 7300),
+        (@"apple m5 pro 16-core", 9000), (@"apple m5 pro 20-core", 10500), (@"apple m5 max 32-core", 16000), (@"apple m5 ultra 64-core", 21600),
     ];
 
     // Some names say nothing about speed, so the processor has to tell these apart.

@@ -18,7 +18,9 @@ public class ProcessorLogicTests
     [InlineData("Intel(R) Core(TM) 5 320",                                       2026, 16)] // not a third-generation Core i5
     [InlineData("AMD Ryzen 7 449 w/ Radeon 860M",                                2026, 0)]  // no NPU, unlike the Ryzen AI 7 450
     [InlineData("AMD Ryzen AI 7 450 w/ Radeon 860M",                             2026, 50)]
+    [InlineData("AMD Ryzen AI 5 H 435 w/ Radeon 840M",                           2026, 50)]
     [InlineData("NVIDIA RTX Spark N1X (5120-core GPU, 18-core CPU)",             2026, 52)]
+    [InlineData("Snapdragon(R) C - C1-10-100 - Qualcomm(R) Kryo(TM) CPU",        2026, 12)] // far slower than a Snapdragon X
     [InlineData("Intel(R) Core(TM) Ultra 3 205U",                                2025, 12)]
     [InlineData("AMD Ryzen 5 7540U w/ Radeon 740M Graphics",                     2023, 0)]  // no NPU, unlike the 7640U
     [InlineData("AMD Ryzen 5 220 w/ Radeon 740M Graphics",                       2025, 0)]  // no NPU, unlike the 230
@@ -45,6 +47,14 @@ public class ProcessorLogicTests
     [InlineData("Intel(R) Core(TM) i5-3320M CPU @ 2.60GHz", "Intel(R) Core(TM) i5-3570K CPU @ 3.40GHz")]
     public void Rate_LaptopChip_DoesNotGetTheDesktopScore(string laptop, string desktop) =>
         Assert.True(ProcessorLogic.Rate(laptop)!.Multi < ProcessorLogic.Rate(desktop)!.Multi * 0.75);
+
+    [Theory]
+    [InlineData("AMD Ryzen AI 7 445 w/ Radeon 840M", "AMD Ryzen AI 7 450 w/ Radeon 860M")]
+    [InlineData("AMD RYZEN AI MAX PRO 480 w/ Radeon 8040S", "AMD RYZEN AI MAX PRO 385 w/ Radeon 8050S")]
+    [InlineData("AMD Ryzen AI 5 H 430 w/ Radeon 840M", "AMD Ryzen AI 5 340 w/ Radeon 840M")]
+    [InlineData("Intel(R) Core(TM) 3 304", "Intel(R) Core(TM) 5 320")]
+    public void Rate_ChipWithFewerCoresThanItsNameSuggests_IsSlower(string fewer, string more) =>
+        Assert.True(ProcessorLogic.Rate(fewer)!.Multi < ProcessorLogic.Rate(more)!.Multi * 0.85);
 
     [Theory]
     [InlineData("Intel(R) Celeron(R) CPU 1007U @ 1.50GHz")]

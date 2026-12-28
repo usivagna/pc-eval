@@ -1,14 +1,14 @@
 namespace PCEval.Models;
 
 /// <summary>
-/// A Windows laptop people can buy new. Every value describes one exact version of it and comes
-/// from the maker's spec sheet. Zero or empty means the maker doesn't say.
+/// A computer people can buy new. Every value describes one exact version of it and comes from
+/// the maker or the store. Zero, empty or null means they don't say.
 /// </summary>
 public class OemSystem
 {
     public string Brand { get; set; } = "";
     public string Model { get; set; } = "";
-    /// <summary>What to call it, e.g. "Laptop", "2-in-1" or "Gaming laptop".</summary>
+    /// <summary>One of <c>OemCatalogLogic.Kinds</c>.</summary>
     public string Kind { get; set; } = "Laptop";
     /// <summary>US price of this exact version when the catalog was last checked.</summary>
     public decimal PriceUsd { get; set; }
@@ -22,15 +22,17 @@ public class OemSystem
     // Memory and storage
     public int MemoryGb { get; set; }
     public string MemoryType { get; set; } = "";
-    public bool MemoryUpgradable { get; set; }
+    public bool? MemoryUpgradable { get; set; }
     public int StorageGb { get; set; }
+    /// <summary>Empty for the usual NVMe SSD, "UFS" for the phone-style storage in some light laptops.</summary>
+    public string StorageType { get; set; } = "";
 
     // Graphics
     public string GpuModel { get; set; } = "";
     /// <summary>The graphics chip's own memory. Zero when it borrows the PC's memory.</summary>
     public int GpuVramGb { get; set; }
 
-    // Display
+    // Display. All zero or empty when it comes without a screen.
     public double DisplaySizeInches { get; set; }
     public string DisplayResolution { get; set; } = "";
     public string DisplayPanel { get; set; } = "";
@@ -38,8 +40,8 @@ public class OemSystem
     /// <summary>Everyday brightness, not the short peaks some screens reach in HDR movies.</summary>
     public int DisplayBrightnessNits { get; set; }
     public string DisplayColorGamut { get; set; } = "";
-    public bool DisplayHdr { get; set; }
-    public bool Touchscreen { get; set; }
+    public bool? DisplayHdr { get; set; }
+    public bool? Touchscreen { get; set; }
 
     // Battery
     public double BatteryWh { get; set; }
@@ -48,12 +50,15 @@ public class OemSystem
     // Everything else
     public string Ports { get; set; } = "";
     public string Webcam { get; set; } = "";
-    public bool FaceSignIn { get; set; }
+    public bool? FaceSignIn { get; set; }
     public double WeightKg { get; set; }
     public string Dimensions { get; set; } = "";
-    public string WindowsEdition { get; set; } = "Windows 11 Home";
+    public string OperatingSystem { get; set; } = "";
 
     public string DisplayName => $"{Brand} {Model}";
+    public bool HasScreen => DisplaySizeInches > 0;
+    public bool IsDesktop => Kind == "Desktop";
+    public bool IsMac => Brand == "Apple";
 }
 
 /// <summary>
