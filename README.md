@@ -1,20 +1,25 @@
-# pc-eval
+# PC Evaluator
 
 Tells you, in plain language, whether your Windows PC is good or bad, and why.
 
-PC Evaluator checks the PC it runs on and gives it one score out of 10. It then
-scores the six parts reviewers talk about and explains what each one means for you.
-No technical knowledge needed, and nothing leaves your PC.
+## Get it
 
----
+1. **[Download PCEval-Setup.exe](https://github.com/usivagna/pc-eval/releases/latest/download/PCEval-Setup.exe)**
+2. Open it and select **Install**. You don't need an administrator password.
+3. Read your score. Next time, open **PC Evaluator** from the Start menu.
 
-## The app
+It works on Windows 11, and on Windows 10 version 2004 or later. Nothing it finds leaves your PC.
 
-### What you see
+> **If Windows warns you:** that's because the app isn't signed, not because something is wrong with it.
+> If your browser asks, select **Keep**. If Windows says it protected your PC, select **More info**, then **Run anyway**.
 
-**Your PC**
+To remove it, go to **Settings > Apps > Installed apps**.
 
-- **The answer:** "This is a good laptop. 7 / 10", plus its strongest and weakest parts.
+## Use it
+
+**Your PC** opens first and checks your PC by itself.
+
+- **The answer:** one score out of 10, plus the strongest and weakest parts.
 - **Six scored parts:** processor (CPU), graphics (GPU), AI (NPU), display, memory (RAM)
   and storage. Select one to see what it does, what your PC has, and whether you can improve it.
 - **What it can handle:** a yes, no or "with some waiting" for things like video calls,
@@ -24,12 +29,12 @@ No technical knowledge needed, and nothing leaves your PC.
 - **Screen sharpness check:** open *Display* to change the screen size or how far away you
   sit, and see whether you could still pick out single dots (what Apple calls "Retina").
 
-**Compare laptops** scores up to three laptops next to your PC, using the same rules.
+**Compare laptops** scores up to three new laptops next to your PC, using the same rules.
 Every spec is one click away.
 
 **Compare with Macs** says for each Mac whether it or your PC is ahead, and on what.
 
-### How the score works
+## How the score works
 
 | Part | Counts for | Based on |
 |------|-----------|----------|
@@ -48,9 +53,16 @@ The yardstick is a laptop you could buy new in 2026. It isn't a live speed test:
 looks up your parts by name and uses rounded, published averages. A part that can't be
 checked is left out of the score, never counted as zero.
 
-To add or correct a chip, edit the table in `ProcessorLogic.cs` or `GraphicsLogic.cs`.
-The scoring rules and wording are in `PcScoreLogic.cs`. The 2026 yardstick is set there too,
-so review it once a year.
+## Where the numbers come from
+
+Everything was last checked in **December 2026**.
+
+| What | Source |
+|------|--------|
+| Processor speeds | Geekbench 6 averages from Notebookcheck and EveryMac |
+| Graphics speeds | 3DMark Time Spy averages from Notebookcheck. Macs can't run that test, so theirs are worked out from 3DMark Steel Nomad Light |
+| 15 Macs | Specs and US prices from apple.com, for the cheapest version of each |
+| 9 Windows laptops | Specs and US prices from the maker or a store that sells it, for one exact version of each |
 
 ---
 
@@ -86,36 +98,23 @@ src/
 └── PCEval.Tests/                     # xUnit tests for all the logic above
 ```
 
-### Download & Install (pre-built releases)
+### Keep it up to date
 
-Pre-built packages for every tagged release are published automatically on the
-[GitHub Releases page](https://github.com/usivagna/pc-eval/releases).
+New chips and laptops come out all the time, so check these about once a year:
 
-| Platform | File | Notes |
-|----------|------|-------|
-| **Windows** (x64) | `PCEval-<version>-windows-x64.zip` | Extract and run `PCEval.exe` |
-| **macOS** (Mac Catalyst) | `PCEval-<version>-macos.pkg` or `PCEval-<version>-macos.zip` | `.pkg` when available (double-click to install); otherwise `.zip` containing a `.app` bundle — drag to Applications. Allow the unsigned app in **System Settings → Privacy & Security**. |
-| **Android** | `PCEval-<version>-android.apk` | Enable **Install unknown apps** for your browser/file manager before sideloading |
+- **Chips:** the tables in `ProcessorLogic.cs` and `GraphicsLogic.cs`.
+- **Macs:** the list in `MacLineupLogic.cs`.
+- **Windows laptops:** `Resources/Raw/oem-catalog.json`.
+- **What counts as good:** the scoring rules and wording in `PcScoreLogic.cs`.
+- **The date people see:** at the bottom of `OemComparePage.xaml`, at the top of `MacLineupPage.xaml`, and above.
 
-> **iOS** builds are not included in automated releases because they require an
-> Apple Developer certificate. Build from source (see below) or use TestFlight.
+### What you need to build it
 
-### Requirements (build from source)
+- Windows 11, or Windows 10 version 2004 or later
+- The .NET 9 SDK. `global.json` picks it, because newer ones refuse to build .NET 9 apps
+- The .NET MAUI tools: `dotnet workload install maui`
 
-| Requirement | Version |
-|-------------|---------|
-| .NET SDK    | 9.0 or later |
-| .NET MAUI workload | `dotnet workload install maui` |
-| Windows target | Windows 10 1903 / SDK 10.0.19041+ |
-| macOS target | Xcode 15+ (macOS 14+) |
-
-### Install the MAUI workload (build from source)
-
-```bash
-dotnet workload install maui
-```
-
-### Build and run on Windows (WinUI 3)
+### Build and run it
 
 ```bash
 cd src
@@ -123,15 +122,7 @@ dotnet build PCEval/PCEval.csproj -f net9.0-windows10.0.19041.0
 dotnet run   --project PCEval/PCEval.csproj -f net9.0-windows10.0.19041.0
 ```
 
-### Build and run on macOS
-
-```bash
-cd src
-dotnet build PCEval/PCEval.csproj -f net9.0-maccatalyst
-dotnet run   --project PCEval/PCEval.csproj -f net9.0-maccatalyst
-```
-
-### Run the unit tests (no MAUI workload needed)
+### Run the unit tests (no MAUI tools needed)
 
 ```bash
 cd src
@@ -141,17 +132,27 @@ dotnet test PCEval.Tests/PCEval.Tests.csproj
 The tests cover scoring, processor and graphics lookup, both comparison pages, EDID
 parsing, color range (Sutherland-Hodgman) and pixel density.
 
-### Platform support
+### Publish a release
 
-Windows is the platform this app is for. It reads everything without admin rights and
-without starting other programs. On macOS and Linux only the processor and screens are
-read, so the other parts show as "Not checked".
+1. On GitHub, go to **Actions > Release > Run workflow**.
+2. Leave the branch on `main`, type a version such as `1.0.0`, and select **Run workflow**.
 
-| Platform | Processor | Screens | Memory, storage, graphics, NPU |
-|----------|-----------|---------|--------------------------------|
-| Windows (WinUI 3) | Registry, Win32 | Display Configuration API, EDID | Win32, SMBIOS, registry |
-| macOS | `sysctl`, `system_profiler` | `system_profiler`, `ioreg` | Not yet |
-| Linux | `/proc/cpuinfo`, `lscpu` | `xrandr`, `/sys/class/drm/*/edid` | Not yet |
+Pushing a tag such as `v1.0.0` does the same. A few minutes later the release has two files:
+
+| File | For |
+|------|-----|
+| `PCEval-Setup.exe` | Most people. `src/installer.iss` makes it |
+| `PCEval-<version>-windows-x64.zip` | People who don't want to install anything. Extract it all, then open `PCEval.exe` inside |
+
+Pull requests run the tests and the same build, but never publish anything.
+
+### Other platforms
+
+This app is for Windows. It reads the hardware through the registry, Win32 and the data each
+screen sends (EDID), without admin rights and without starting other programs.
+
+The project also has Mac, iOS and Android versions, but they can't read the hardware yet.
+Every part shows as "Not checked", so releases leave them out.
 
 ---
 
