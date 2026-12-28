@@ -103,6 +103,7 @@ public class ComparisonTests
     [InlineData("14 dell", "Dell")]           // words in any order
     [InlineData("RTX 5070 msi", "MSI")]       // by graphics chip
     [InlineData("2-in-1 surface", "Surface Pro")]
+    [InlineData("dell alienware", "Alienware")] // Dell sells them under their own name
     public void Find_MatchesEveryWord(string words, string everyNameContains)
     {
         var found = OemCatalogLogic.Find(Catalog, new LaptopSearch(words));

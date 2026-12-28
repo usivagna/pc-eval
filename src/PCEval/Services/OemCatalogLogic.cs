@@ -63,7 +63,7 @@ public static class OemCatalogLogic
 
     /// <summary>Everything people might type to find it.</summary>
     private static string Describe(OemSystem l) =>
-        $"{l.DisplayName} {l.Kind} {Summarize(l)} {l.MemoryGb}GB RAM {l.GpuModel} {l.DisplayPanel} {l.OperatingSystem}";
+        $"{(l.Brand == "Alienware" ? "Dell " : "")}{l.DisplayName} {l.Kind} {Summarize(l)} {l.MemoryGb}GB RAM {l.GpuModel} {l.DisplayPanel} {l.OperatingSystem}";
 
     private static string Simplify(string text) =>
         Regex.Replace(Regex.Replace(text.ToLowerInvariant(), @"\b2.?in.?1\b", "2in1"), @"[^\w.+]+", " ").Trim();

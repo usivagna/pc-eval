@@ -14,7 +14,7 @@
             <Label Text="{Binding Price}" Style="{StaticResource SecondaryText}" AutomationProperties.IsInAccessibleTree="False" />
         </VerticalStackLayout>
         <Label Grid.Column="1" Text="&#xE70D;" Style="{StaticResource IconText}" FontSize="11" />
-        <Button Grid.ColumnSpan="2" Style="{StaticResource RowButton}" CornerRadius="4" Command="{Binding ChooseCommand}"
+        <Button x:Name="Opener" Grid.ColumnSpan="2" Style="{StaticResource RowButton}" CornerRadius="4" Command="{Binding ChooseCommand}"
                 SemanticProperties.Description="{Binding ReadAloud}" />
     </Grid>
 </Border>
