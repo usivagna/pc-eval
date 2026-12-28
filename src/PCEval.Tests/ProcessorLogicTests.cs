@@ -4,171 +4,92 @@ using Xunit;
 
 namespace PCEval.Tests;
 
-/// <summary>
-/// Tests for ProcessorLogic — tier matching, scorecard, and utility functions.
-/// </summary>
+/// <summary>Processor names here are written exactly as Windows reports them.</summary>
 public class ProcessorLogicTests
 {
-    // ── Tier matching ──────────────────────────────────────────────────────
+    [Theory]
+    [InlineData("11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz",                2020, 0)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-1335U",                           2023, 0)]
+    [InlineData("Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz",                      2017, 0)]
+    [InlineData("Intel(R) Core(TM) m3-7Y30 CPU @ 1.00GHz",                       2016, 0)] // not an Apple M3
+    [InlineData("Intel(R) Core(TM) Ultra 7 155H",                                2023, 11)]
+    [InlineData("Intel(R) Core(TM) Ultra 7 258V",                                2024, 47)]
+    [InlineData("Intel(R) Core(TM) Ultra X9 388H",                               2026, 50)]
+    [InlineData("Intel(R) Core(TM) 5 320",                                       2026, 16)] // not a third-generation Core i5
+    [InlineData("AMD Ryzen 7 449 w/ Radeon 860M",                                2026, 0)]  // no NPU, unlike the Ryzen AI 7 450
+    [InlineData("AMD Ryzen AI 7 450 w/ Radeon 860M",                             2026, 50)]
+    [InlineData("NVIDIA RTX Spark N1X (5120-core GPU, 18-core CPU)",             2026, 52)]
+    [InlineData("Intel(R) Core(TM) Ultra 3 205U",                                2025, 12)]
+    [InlineData("AMD Ryzen 5 7540U w/ Radeon 740M Graphics",                     2023, 0)]  // no NPU, unlike the 7640U
+    [InlineData("AMD Ryzen 5 220 w/ Radeon 740M Graphics",                       2025, 0)]  // no NPU, unlike the 230
+    [InlineData("AMD Ryzen 5 230 w/ Radeon 760M Graphics",                       2025, 16)]
+    [InlineData("Intel(R) N100",                                                 2023, 0)]
+    [InlineData("Intel(R) N150",                                                 2025, 0)]
+    [InlineData("Intel(R) Pentium(R) Gold G7400",                                2022, 0)]
+    [InlineData("AMD Ryzen Threadripper 1950X 16-Core Processor",                2017, 0)]
+    [InlineData("AMD Ryzen 5 7520U with Radeon Graphics",                        2022, 0)]  // the third digit, not the first,
+    [InlineData("AMD Ryzen 7 7840U w/ Radeon  780M Graphics",                    2023, 10)] // tells these two apart
+    [InlineData("AMD Ryzen AI 9 HX 370 w/ Radeon 890M",                          2024, 50)]
+    [InlineData("Snapdragon(R) X Elite - X1E80100 - Qualcomm(R) Oryon(TM) CPU",  2024, 45)]
+    [InlineData("Apple M3 Pro",                                                  2023, 0)]
+    public void Rate_FindsTheRightFamily(string name, int year, int npuTops)
+    {
+        var speed = ProcessorLogic.Rate(name);
+        Assert.NotNull(speed);
+        Assert.Equal((year, npuTops, false), (speed.Year, speed.NpuTops, speed.IsEstimate));
+    }
 
     [Theory]
-    [InlineData("Apple M3 Pro",                  "apple_m3_pro")]
-    [InlineData("Apple M4 Pro",                  "apple_m4_pro")]
-    [InlineData("Apple M2",                      "apple_m2")]
-    [InlineData("Intel Core Ultra 9 285K",       "intel_core_ultra_9_285")]
-    [InlineData("AMD Ryzen 9 7950X",             "amd_ryzen_9_7000")]
-    [InlineData("Qualcomm Snapdragon X Elite",   "qualcomm_x_elite")]
-    public void MatchTier_KnownChips_MatchCorrectTier(string model, string expectedTierId)
-    {
-        var tier = ProcessorLogic.MatchTier(model);
-        Assert.Equal(expectedTierId, tier.TierId);
-    }
-
-    [Fact]
-    public void MatchTier_UnknownCpu_ReturnsUnknownTier()
-    {
-        var tier = ProcessorLogic.MatchTier("Some Unknown Chip XYZ123");
-        Assert.Equal("unknown", tier.TierId);
-    }
-
-    [Fact]
-    public void MatchTier_CaseInsensitive_Matches()
-    {
-        var tier = ProcessorLogic.MatchTier("APPLE M3 PRO");
-        Assert.Equal("apple_m3_pro", tier.TierId);
-    }
-
-    // ── Vendor inference ──────────────────────────────────────────────────
+    [InlineData("13th Gen Intel(R) Core(TM) i5-1335U", "13th Gen Intel(R) Core(TM) i5-13600K")]
+    [InlineData("Intel(R) Core(TM) i5-4300U CPU @ 1.90GHz", "Intel(R) Core(TM) i5-4590 CPU @ 3.30GHz")]
+    [InlineData("Intel(R) Core(TM) i5-3320M CPU @ 2.60GHz", "Intel(R) Core(TM) i5-3570K CPU @ 3.40GHz")]
+    public void Rate_LaptopChip_DoesNotGetTheDesktopScore(string laptop, string desktop) =>
+        Assert.True(ProcessorLogic.Rate(laptop)!.Multi < ProcessorLogic.Rate(desktop)!.Multi * 0.75);
 
     [Theory]
-    [InlineData("Apple M3 Pro",                   "Apple")]
-    [InlineData("Intel Core i7-13700K",           "Intel")]
-    [InlineData("AMD Ryzen 9 5900X",              "AMD")]
-    [InlineData("Qualcomm Snapdragon X Elite",    "Qualcomm")]
-    public void InferVendor_CommonChips_CorrectVendor(string model, string expectedVendor) =>
-        Assert.Equal(expectedVendor, ProcessorLogic.InferVendor(model));
+    [InlineData("Intel(R) Celeron(R) CPU 1007U @ 1.50GHz")]
+    [InlineData("AMD Athlon(tm) II X2 250 Processor")]
+    public void Rate_NameUsedForManyYears_IsAnEstimate_WithoutAMadeUpDate(string name)
+    {
+        var speed = ProcessorLogic.Rate(name)!;
+        Assert.Equal((true, null), (speed.IsEstimate, speed.Year));
+    }
 
-    // ── Architecture inference ────────────────────────────────────────────
+    [Fact]
+    public void Rate_NewerAndHigherChips_AreFaster()
+    {
+        string[] slowestFirst =
+        [
+            "Intel(R) Celeron(R) N4020 CPU @ 1.10GHz",
+            "Intel(R) Core(TM) i5-6200U CPU @ 2.30GHz",
+            "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz",
+            "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+            "13th Gen Intel(R) Core(TM) i5-1335U",
+            "13th Gen Intel(R) Core(TM) i7-1355U",
+            "Intel(R) Core(TM) Ultra 7 258V",
+            "Intel(R) Core(TM) Ultra 9 285H",
+        ];
+        var singles = slowestFirst.Select(n => ProcessorLogic.Rate(n)!.Single).ToList();
+        Assert.Equal(singles.Order(), singles);
+    }
+
+    [Fact]
+    public void Rate_UnknownChip_IsEstimatedFromItsCores()
+    {
+        var small = ProcessorLogic.Rate("Mystery Chip 9000", cores: 4)!;
+        var big   = ProcessorLogic.Rate("Mystery Chip 9000", cores: 12)!;
+        Assert.True(small.IsEstimate && big.IsEstimate);
+        Assert.True(big.Multi > small.Multi);
+        Assert.Null(ProcessorLogic.Rate("Mystery Chip 9000"));
+    }
 
     [Theory]
-    [InlineData("Apple M2",                       "ARM")]
-    [InlineData("Qualcomm Snapdragon X Elite",    "ARM")]
-    [InlineData("Intel Core i9-13900K",           "x86_64")]
-    [InlineData("AMD Ryzen 9 7950X",              "x86_64")]
-    public void InferArch_CommonChips_CorrectArch(string model, string expectedArch) =>
-        Assert.Equal(expectedArch, ProcessorLogic.InferArch(model));
-
-    // ── Scorecard ──────────────────────────────────────────────────────────
-
-    [Fact]
-    public void BuildScorecard_M3Pro_AllPassOrReview()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Apple M3 Pro",
-            Tier     = ProcessorLogic.MatchTier("Apple M3 Pro"),
-        };
-        var rows = ProcessorLogic.BuildScorecard(info);
-
-        var dimensionRows = rows.Where(r => r.IsDimensionRow).ToList();
-        Assert.Equal(7, dimensionRows.Count);
-        Assert.All(dimensionRows, r =>
-            Assert.True(r.Result is "PASS" or "REVIEW",
-                $"Unexpected result '{r.Result}' for metric '{r.Metric}'"));
-    }
-
-    [Fact]
-    public void BuildScorecard_UnknownCpu_AllReview()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Unknown Chip",
-            Tier     = ProcessorLogic.UnknownTier,
-        };
-        var rows = ProcessorLogic.BuildScorecard(info);
-        var dimensionRows = rows.Where(r => r.IsDimensionRow).ToList();
-        Assert.All(dimensionRows, r => Assert.Equal("REVIEW", r.Result));
-    }
-
-    [Fact]
-    public void BuildScorecard_IncludesStrengthsAndWeaknesses()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Apple M3 Pro",
-            Tier     = ProcessorLogic.MatchTier("Apple M3 Pro"),
-        };
-        var rows = ProcessorLogic.BuildScorecard(info);
-        Assert.Contains(rows, r => r.Metric == "Strengths");
-        Assert.Contains(rows, r => r.Metric == "Weaknesses");
-    }
-
-    [Fact]
-    public void BuildScorecard_RowsHaveNonEmptyInsight()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Intel Core i9-13900K",
-            Tier     = ProcessorLogic.MatchTier("i9-13900K"),
-        };
-        var rows     = ProcessorLogic.BuildScorecard(info);
-        var dimRows  = rows.Where(r => r.IsDimensionRow).ToList();
-        Assert.All(dimRows, r =>
-            Assert.False(string.IsNullOrWhiteSpace(r.Note),
-                $"No note for metric '{r.Metric}'"));
-    }
-
-    // ── OverallGrade ──────────────────────────────────────────────────────
-
-    [Fact]
-    public void OverallGrade_M3Pro_HighGrade()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Apple M3 Pro",
-            Tier     = ProcessorLogic.MatchTier("Apple M3 Pro"),
-        };
-        var rows = ProcessorLogic.BuildScorecard(info);
-        var (grade, _, _) = ProcessorLogic.OverallGrade(rows);
-        Assert.True(grade is "A" or "B",
-            $"Expected high grade for M3 Pro, got '{grade}'");
-    }
-
-    [Fact]
-    public void OverallGrade_UnknownCpu_ReturnsDash()
-    {
-        var info = new ProcessorInfo
-        {
-            CpuModel = "Unknown Chip",
-            Tier     = ProcessorLogic.UnknownTier,
-        };
-        var rows   = ProcessorLogic.BuildScorecard(info);
-        var (grade, _, verdict) = ProcessorLogic.OverallGrade(rows);
-        Assert.Equal("—", grade);
-        Assert.Contains("not recognised", verdict, StringComparison.OrdinalIgnoreCase);
-    }
-
-    // ── Tier database completeness ────────────────────────────────────────
-
-    [Fact]
-    public void PerformanceTiers_AllHaveLabels()
-    {
-        Assert.All(ProcessorLogic.PerformanceTiers, t =>
-            Assert.False(string.IsNullOrWhiteSpace(t.Label),
-                $"Tier '{t.TierId}' has no label"));
-    }
-
-    [Fact]
-    public void PerformanceTiers_AllHaveMatchPatterns()
-    {
-        Assert.All(ProcessorLogic.PerformanceTiers, t =>
-            Assert.True(t.MatchPatterns.Length > 0,
-                $"Tier '{t.TierId}' has no match patterns"));
-    }
-
-    [Fact]
-    public void PerformanceTiers_ContainsAppleM3Pro()
-    {
-        Assert.Contains(ProcessorLogic.PerformanceTiers, t => t.TierId == "apple_m3_pro");
-    }
+    [InlineData("11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz", "Intel Core i7-1185G7")]
+    [InlineData("Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz",       "Intel Core i5-8250U")]
+    [InlineData("AMD Ryzen 7 7840U w/ Radeon  780M Graphics",     "AMD Ryzen 7 7840U")]
+    [InlineData("AMD Ryzen 9 9950X3D 16-Core Processor",          "AMD Ryzen 9 9950X3D")]
+    [InlineData("Snapdragon(R) X Elite - X1E80100 - Qualcomm(R) Oryon(TM) CPU", "Snapdragon X Elite")]
+    [InlineData("NVIDIA RTX Spark N1X (5120-core GPU, 18-core CPU)", "NVIDIA RTX Spark N1X")]
+    public void CleanName_KeepsOnlyWhatPeopleRecognize(string reported, string shown) =>
+        Assert.Equal(shown, ProcessorLogic.CleanName(reported));
 }

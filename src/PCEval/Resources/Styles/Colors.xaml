@@ -29,7 +29,7 @@
     <Color x:Key="Gray950">#141414</Color>
 
     <!-- Fluent surfaces -->
-    <Color x:Key="MicaLight">#F9F9F9</Color>
+    <Color x:Key="MicaLight">#F3F3F3</Color>
     <Color x:Key="MicaDark">#202020</Color>
     <Color x:Key="CardLight">#FFFFFF</Color>
     <Color x:Key="CardDark">#2B2B2B</Color>

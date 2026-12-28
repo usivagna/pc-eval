@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:PCEval.Controls"
+             xmlns:models="clr-namespace:PCEval.Models"
+             xmlns:views="clr-namespace:PCEval.Views"
+             xmlns:vm="clr-namespace:PCEval.ViewModels"
+             x:Class="PCEval.Views.OverviewPage"
+             x:DataType="vm:OverviewViewModel"
+             Shell.NavBarIsVisible="False"
+             Title="Your PC">
+
+    <ScrollView>
+        <VerticalStackLayout MaximumWidthRequest="860" Padding="24,20,24,56">
+
+            <!-- Checking -->
+            <VerticalStackLayout IsVisible="{Binding IsChecking}" Spacing="12">
+                <Label Text="Checking your PC…" Style="{StaticResource HeroText}" />
+                <ActivityIndicator IsRunning="{Binding IsChecking}" HorizontalOptions="Start" />
+            </VerticalStackLayout>
+
+            <!-- Couldn't check -->
+            <VerticalStackLayout IsVisible="{Binding HasFailed}" Spacing="12">
+                <Label Text="We couldn't check this PC." Style="{StaticResource HeroText}" />
+                <Label Text="Windows didn't let us read its hardware details. Trying again often helps."
+                       Style="{StaticResource LeadText}" />
+                <Button Text="Try again" Command="{Binding CheckAgainCommand}"
+                        Style="{StaticResource QuietButton}" HorizontalOptions="Start" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding IsReportVisible}">
+
+                <!-- The answer -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <Label Text="{Binding Report.DeviceName}" Style="{StaticResource SecondaryText}" VerticalOptions="Center" />
+                    <Button Grid.Column="1" Text="Check again" Command="{Binding CheckAgainCommand}"
+                            Style="{StaticResource QuietButton}" />
+                </Grid>
+                <Label Text="{Binding Report.Headline}" Style="{StaticResource HeroText}"
+                       SemanticProperties.HeadingLevel="Level1" Margin="0,6,0,0" />
+                <Label Text="{Binding Report.Summary}" Style="{StaticResource LeadText}" Margin="0,6,0,0" />
+
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22" Margin="0,14,0,0" IsVisible="{Binding HasScore}">
+                    <HorizontalStackLayout Spacing="4">
+                        <controls:RatingLabel Text="{Binding ScoreText}" Rating="{Binding Rating}"
+                                              Style="{StaticResource HeroText}" FontSize="72" LineHeight="1"
+                                              SemanticProperties.Description="{Binding ScoreReadAloud}" />
+                        <Label Text="/ 10" Style="{StaticResource LeadText}" FontSize="22"
+                               VerticalOptions="End" Margin="0,0,0,12" AutomationProperties.IsInAccessibleTree="False" />
+                    </HorizontalStackLayout>
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="6">
+                        <controls:ScoreMeter Score="{Binding Report.Score}" FillsUp="True" HeightRequest="22" />
+                        <controls:RatingScale Rating="{Binding Rating}" />
+                    </VerticalStackLayout>
+                </Grid>
+
+                <!-- The parts -->
+                <Label Text="What makes up the score" Style="{StaticResource TitleText}"
+                       SemanticProperties.HeadingLevel="Level2" Margin="0,26,0,0" />
+                <Label Text="Select a part to see what it does and why it got its score."
+                       Style="{StaticResource SecondaryText}" Margin="0,0,0,10" />
+                <Border Style="{StaticResource ListCard}">
+                    <VerticalStackLayout>
+                        <views:PartRow BindingContext="{Binding Processor}" />
+                        <ContentView Style="{StaticResource RowDivider}" />
+                        <views:PartRow BindingContext="{Binding Graphics}" />
+                        <ContentView Style="{StaticResource RowDivider}" />
+                        <views:PartRow BindingContext="{Binding Ai}" />
+                        <ContentView Style="{StaticResource RowDivider}" />
+                        <views:PartRow x:Name="DisplayRow" BindingContext="{Binding Display}" />
+                        <ContentView Style="{StaticResource RowDivider}" />
+                        <views:PartRow BindingContext="{Binding Memory}" />
+                        <ContentView Style="{StaticResource RowDivider}" />
+                        <views:PartRow BindingContext="{Binding Storage}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- What it's good for -->
+                <Label Text="What it can handle" Style="{StaticResource TitleText}" IsVisible="{Binding HasUses}"
+                       SemanticProperties.HeadingLevel="Level2" Margin="0,40,0,12" />
+                <Border Style="{StaticResource ListCard}" Padding="16,8" IsVisible="{Binding HasUses}">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Report.Uses}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:UseCase">
+                                <Grid ColumnDefinitions="28,*,*" ColumnSpacing="8" Padding="0,9">
+                                    <controls:RatingIcon Rating="{Binding Rating}" Style="{StaticResource IconText}"
+                                                         FontSize="16" HorizontalOptions="Start" />
+                                    <Label Grid.Column="1" Text="{Binding Name}" Style="{StaticResource BodyText}" VerticalOptions="Center" />
+                                    <controls:RatingLabel Grid.Column="2" Text="{Binding Answer}" Rating="{Binding Rating}"
+                                                          Style="{StaticResource BodyText}" VerticalOptions="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- How it works -->
+                <Border Style="{StaticResource ListCard}" Margin="0,40,0,0">
+                    <VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,20" Padding="12,14">
+                            <Label Text="How is the score worked out?" Style="{StaticResource RowTitleText}"
+                                   AutomationProperties.IsInAccessibleTree="False" />
+                            <Label Grid.Column="1" Text="{Binding HowItWorksChevron}" Style="{StaticResource IconText}" FontSize="12" />
+                            <Button Grid.ColumnSpan="2" Margin="-12,-14" Style="{StaticResource RowButton}"
+                                    Command="{Binding ToggleHowItWorksCommand}"
+                                    SemanticProperties.Description="{Binding HowItWorksReadAloud}" />
+                        </Grid>
+                        <VerticalStackLayout IsVisible="{Binding IsHowItWorksOpen}" Padding="12,0,32,16" Spacing="10">
+                            <Label Text="{Binding HowItWorks}" Style="{StaticResource BodyText}" />
+                            <Label Style="{StaticResource BodyText}"
+                                   Text="This isn't a speed test. We look up your parts and use published benchmark averages for them (Geekbench 6 and 3DMark), so your own PC may be a little faster or slower." />
+                            <Label Style="{StaticResource BodyText}"
+                                   Text="Everything is read on this PC. Nothing is sent anywhere." />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

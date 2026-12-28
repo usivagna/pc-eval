@@ -5,7 +5,7 @@ namespace PCEval.Tests;
 
 /// <summary>
 /// Tests for DisplayLogic — ported equivalent of test_display_info.py tests
-/// that cover EDID parsing, gamut coverage, and scorecard logic.
+/// that cover EDID parsing, gamut coverage and pixel density.
 /// </summary>
 public class DisplayLogicTests
 {
@@ -123,17 +123,6 @@ public class DisplayLogicTests
         Assert.InRange(ppi, 245.0, 265.0);
     }
 
-    // ── Score label ───────────────────────────────────────────────────────
-
-    [Theory]
-    [InlineData(95, "A")]
-    [InlineData(80, "B")]
-    [InlineData(65, "C")]
-    [InlineData(45, "D")]
-    [InlineData(20, "F")]
-    public void ScoreLabel_CorrectGrade(double pct, string expected) =>
-        Assert.Equal(expected, DisplayLogic.ScoreLabel(pct));
-
     // ── EDID parsing ──────────────────────────────────────────────────────
 
     [Fact]
@@ -238,78 +227,41 @@ public class DisplayLogicTests
         Assert.Equal(144, result.MaxRefreshHz);
     }
 
-    // ── BuildScorecard ────────────────────────────────────────────────────
-
     [Fact]
-    public void BuildScorecard_NoDiagonal_PpiRowIsDash()
+    public void ParseEdid_DetailedTiming_GivesNativeResolutionAndExactSize()
     {
-        var info = new Models.DisplayInfo { ResolutionWidth = 1920, ResolutionHeight = 1080 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, 1920, 1080, 0.0, 18.0);
-        Assert.Equal("—", rows[0].Value); // PPI row
+        var data = BuildMinimalEdid();
+        (data[21], data[22]) = (29, 19); // whole centimeters alone would round to 13.6 inches
+        byte[] timing = [0x99, 0x57, 0xD0, 0xA0, 0x80, 0xE0, 0x2B, 0x50, 0x30, 0x20, 0x3A, 0x00, 0x1D, 0xBE, 0x10];
+        timing.CopyTo(data, 54);
+
+        var result = DisplayLogic.ParseEdid(data);
+        Assert.Equal((2256, 1504), (result.NativeWidth, result.NativeHeight));
+        Assert.Equal(13.5, result.DiagonalInches);
     }
 
     [Fact]
-    public void BuildScorecard_HighDpiDisplay_PassesPpiCheck()
+    public void ParseEdid_AspectRatioInsteadOfMillimeters_KeepsRoughSize()
     {
-        var info = new Models.DisplayInfo { ResolutionWidth = 3024, ResolutionHeight = 1964 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, 3024, 1964, 14.2, 15.0);
-        Assert.Equal("PASS", rows[0].Result); // PPI
+        var data = BuildMinimalEdid();
+        (data[21], data[22]) = (60, 34);
+        byte[] timing = [0x99, 0x57, 0x80, 0xA0, 0x70, 0x38, 0x2B, 0x40, 0x30, 0x20, 0x3A, 0x00, 0x10, 0x09, 0x00]; // "16 × 9 mm"
+        timing.CopyTo(data, 54);
+
+        Assert.InRange(DisplayLogic.ParseEdid(data).DiagonalInches!.Value, 27.0, 27.3);
     }
 
     [Fact]
-    public void BuildScorecard_LowDpiDisplay_FailsPpiCheck()
+    public void ParseEdid_BlankData_IsUnknownNotZero()
     {
-        var info = new Models.DisplayInfo { ResolutionWidth = 1920, ResolutionHeight = 1080 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, 1920, 1080, 27.0, 18.0);
-        Assert.Equal("FAIL", rows[0].Result); // PPI
-    }
+        var data = BuildMinimalEdid();
+        byte[] timing = [0x99, 0x57, 0xD0, 0xA0, 0x80, 0xE0, 0x2B, 0x50, 0x30, 0x20, 0x3A, 0x00, 0x00, 0x00, 0x00]; // no size
+        timing.CopyTo(data, 54);
 
-    [Fact]
-    public void BuildScorecard_GoodP3Gamut_PassesGamutCheck()
-    {
-        var info = new Models.DisplayInfo { GamutP3Pct = 98.5 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("PASS", rows[1].Result); // DCI-P3
-    }
-
-    [Fact]
-    public void BuildScorecard_LowP3Gamut_FailsGamutCheck()
-    {
-        var info = new Models.DisplayInfo { GamutP3Pct = 70.0 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("FAIL", rows[1].Result);
-    }
-
-    [Fact]
-    public void BuildScorecard_HighRefreshRate_Passes()
-    {
-        var info = new Models.DisplayInfo { RefreshRate = 144.0 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("PASS", rows[2].Result);
-    }
-
-    [Fact]
-    public void BuildScorecard_SixtyHzDisplay_ReviewResult()
-    {
-        var info = new Models.DisplayInfo { RefreshRate = 60.0 };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("REVIEW", rows[2].Result);
-    }
-
-    [Fact]
-    public void BuildScorecard_HdrPresent_PassesHdrCheck()
-    {
-        var info = new Models.DisplayInfo { HdrTier = "HDR10" };
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("PASS", rows[3].Result);
-    }
-
-    [Fact]
-    public void BuildScorecard_NoHdr_FailsHdrCheck()
-    {
-        var info = new Models.DisplayInfo();
-        var (rows, _, _, _) = DisplayLogic.BuildScorecard(info, null, null, 0, 18.0);
-        Assert.Equal("FAIL", rows[3].Result);
+        var result = DisplayLogic.ParseEdid(data);
+        Assert.Null(result.DiagonalInches);
+        Assert.Null(result.GamutSrgbPct);
+        Assert.Null(result.GamutP3Pct);
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────

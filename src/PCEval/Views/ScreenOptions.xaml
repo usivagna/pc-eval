@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Lets people correct the screen size and say how far away they sit, which decides how sharp it looks. -->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:PCEval.Controls"
+             xmlns:vm="clr-namespace:PCEval.ViewModels"
+             x:Class="PCEval.Views.ScreenOptions"
+             x:DataType="vm:OverviewViewModel">
+
+    <VerticalStackLayout Spacing="10" Padding="0,14,0,4">
+        <Label Text="Not quite right? Adjust it and the score updates." Style="{StaticResource BodyStrongText}" />
+
+        <VerticalStackLayout Spacing="4" IsVisible="{Binding HasSeveralScreens}">
+            <Label Text="Screen to score" Style="{StaticResource SecondaryText}" />
+            <Picker ItemsSource="{Binding Screens}" SelectedIndex="{Binding SelectedScreen}"
+                    WidthRequest="300" HorizontalOptions="Start"
+                    SemanticProperties.Description="Screen to score" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label Text="Screen size in inches, corner to corner" Style="{StaticResource SecondaryText}" />
+            <Entry Text="{Binding ScreenSize}" Placeholder="For example 14" Keyboard="Numeric"
+                   WidthRequest="300" HorizontalOptions="Start"
+                   SemanticProperties.Description="Screen size in inches, corner to corner" />
+            <controls:RatingLabel Text="Enter a number between 5 and 120, such as 14." Rating="Weak"
+                                  Style="{StaticResource CaptionText}" IsVisible="{Binding IsScreenSizeInvalid}" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label Text="How far your eyes are from it" Style="{StaticResource SecondaryText}" />
+            <Picker ItemsSource="{Binding Distances}" SelectedIndex="{Binding SelectedDistance}"
+                    WidthRequest="300" HorizontalOptions="Start"
+                    SemanticProperties.Description="How far your eyes are from the screen" />
+        </VerticalStackLayout>
+    </VerticalStackLayout>
+</ContentView>

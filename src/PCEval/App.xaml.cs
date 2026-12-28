@@ -15,6 +15,10 @@ public partial class App : Application
         var window = new Window(_appShell)
         {
             Title = "PC Evaluator",
+            Width = 940,
+            Height = 900,
+            MinimumWidth = 520,
+            MinimumHeight = 480,
         };
         return window;
     }

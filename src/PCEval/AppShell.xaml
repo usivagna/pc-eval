@@ -6,52 +6,26 @@
        FlyoutBehavior="Disabled">
 
     <TabBar>
-        <ShellContent Title="Display"
-                      Route="DisplayPage"
-                      x:Name="DisplayContent">
+        <ShellContent x:Name="OverviewContent" Title="Your PC" Route="OverviewPage">
             <ShellContent.Icon>
-                <FontImageSource Glyph="&#xE7F4;"
-                                 FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansRegular}"
+                <FontImageSource Glyph="&#xE7F8;"
+                                 FontFamily="{OnPlatform WinUI='Segoe Fluent Icons, Segoe MDL2 Assets', Default=OpenSansRegular}"
                                  Color="{DynamicResource Primary}" />
             </ShellContent.Icon>
         </ShellContent>
 
-        <ShellContent Title="Processor"
-                      Route="ProcessorPage"
-                      x:Name="ProcessorContent">
+        <ShellContent x:Name="OemCompareContent" Title="Compare laptops" Route="OemComparePage">
             <ShellContent.Icon>
-                <FontImageSource Glyph="&#xE950;"
-                                 FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansRegular}"
+                <FontImageSource Glyph="&#xE8AB;"
+                                 FontFamily="{OnPlatform WinUI='Segoe Fluent Icons, Segoe MDL2 Assets', Default=OpenSansRegular}"
                                  Color="{DynamicResource Primary}" />
             </ShellContent.Icon>
         </ShellContent>
 
-        <ShellContent Title="Mac Lineup"
-                      Route="MacLineupPage"
-                      x:Name="MacLineupContent">
+        <ShellContent x:Name="MacLineupContent" Title="Compare with Macs" Route="MacLineupPage">
             <ShellContent.Icon>
-                <FontImageSource Glyph="&#xE7FC;"
-                                 FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansRegular}"
-                                 Color="{DynamicResource Primary}" />
-            </ShellContent.Icon>
-        </ShellContent>
-
-        <ShellContent Title="OEM Compare"
-                      Route="OemComparePage"
-                      x:Name="OemCompareContent">
-            <ShellContent.Icon>
-                <FontImageSource Glyph="&#xE9D9;"
-                                 FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansRegular}"
-                                 Color="{DynamicResource Primary}" />
-            </ShellContent.Icon>
-        </ShellContent>
-
-        <ShellContent Title="Retina Checker"
-                      Route="RetinaCheckerPage"
-                      x:Name="RetinaContent">
-            <ShellContent.Icon>
-                <FontImageSource Glyph="&#xE7B3;"
-                                 FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansRegular}"
+                <FontImageSource Glyph="&#xE8AB;"
+                                 FontFamily="{OnPlatform WinUI='Segoe Fluent Icons, Segoe MDL2 Assets', Default=OpenSansRegular}"
                                  Color="{DynamicResource Primary}" />
             </ShellContent.Icon>
         </ShellContent>

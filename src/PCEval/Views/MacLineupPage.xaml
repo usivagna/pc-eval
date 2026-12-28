@@ -1,190 +1,79 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:models="clr-namespace:PCEval.Models"
+             xmlns:controls="clr-namespace:PCEval.Controls"
              xmlns:vm="clr-namespace:PCEval.ViewModels"
              x:Class="PCEval.Views.MacLineupPage"
              x:DataType="vm:MacLineupViewModel"
-             BackgroundColor="{AppThemeBinding Light={DynamicResource MicaLight}, Dark={DynamicResource MicaDark}}"
-             Title="Mac Lineup">
+             Shell.NavBarIsVisible="False"
+             Title="Compare with Macs">
 
     <ScrollView>
-        <VerticalStackLayout Padding="24,20" Spacing="16">
+        <VerticalStackLayout MaximumWidthRequest="860" Padding="24,28,24,56">
 
-            <!-- Header -->
-            <VerticalStackLayout Spacing="4">
-                <Label Text="Mac Lineup Comparison" Style="{DynamicResource TitleLargeText}" />
-                <Label Style="{DynamicResource SecondaryText}"
-                       Text="See how your PC stacks up against every current Mac, point by point." />
-            </VerticalStackLayout>
+            <Label Text="How does it compare with a Mac?" Style="{StaticResource HeroText}" FontSize="30"
+                   SemanticProperties.HeadingLevel="Level1" />
+            <Label Text="{Binding Summary}" Style="{StaticResource LeadText}" Margin="0,6,0,0" />
+            <Label Text="Prices and specs are for the cheapest version of each Mac, checked in December 2026. Select one for the details."
+                   Style="{StaticResource SecondaryText}" Margin="0,4,0,20" />
 
-            <!-- Loading -->
-            <ActivityIndicator IsRunning="{Binding IsLoading}"
-                               IsVisible="{Binding IsLoading}"
-                               HorizontalOptions="Center"
-                               Color="{DynamicResource Primary}" />
+            <ActivityIndicator IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" HorizontalOptions="Start" />
 
-            <!-- Your PC card -->
-            <Border Style="{DynamicResource FluentCard}">
-                <Grid ColumnDefinitions="*,*,*,*,*"
-                      RowDefinitions="Auto,Auto,Auto,Auto"
-                      ColumnSpacing="16" RowSpacing="6">
+            <Border Style="{StaticResource ListCard}">
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Macs}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MacRowViewModel">
+                            <VerticalStackLayout>
+                                <ContentView Style="{StaticResource RowDivider}" IsVisible="{Binding HasDivider}" />
+                                <Grid ColumnDefinitions="*,Auto,20" ColumnSpacing="16" Padding="12,13">
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding Name}" Style="{StaticResource RowTitleText}"
+                                               AutomationProperties.IsInAccessibleTree="False" />
+                                        <Label Text="{Binding Summary}" Style="{StaticResource SecondaryText}"
+                                               AutomationProperties.IsInAccessibleTree="False" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                                        <controls:RatingLabel Text="{Binding Verdict}" Rating="{Binding Rating}"
+                                                              Style="{StaticResource BodyStrongText}" HorizontalTextAlignment="End"
+                                                              AutomationProperties.IsInAccessibleTree="False" />
+                                        <Label Text="{Binding Price}" Style="{StaticResource CaptionText}" HorizontalTextAlignment="End"
+                                               AutomationProperties.IsInAccessibleTree="False" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="{Binding Chevron}" Style="{StaticResource IconText}" FontSize="12" />
+                                    <Button Grid.ColumnSpan="3" Margin="-12,-13" Style="{StaticResource RowButton}"
+                                            Command="{Binding ToggleCommand}"
+                                            SemanticProperties.Description="{Binding ReadAloud}" />
+                                </Grid>
 
-                    <Label Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5"
-                           Text="Your PC" Style="{DynamicResource SubtitleText}" />
-
-                    <Label Grid.Row="1" Grid.Column="0" Style="{DynamicResource CaptionText}" Text="CPU / SoC" />
-                    <Label Grid.Row="2" Grid.Column="0" Style="{DynamicResource BodyStrongText}"
-                           Text="{Binding UserCpuLabel}" LineBreakMode="TailTruncation" />
-
-                    <Label Grid.Row="1" Grid.Column="1" Style="{DynamicResource CaptionText}" Text="Display" />
-                    <Label Grid.Row="2" Grid.Column="1" Style="{DynamicResource BodyStrongText}"
-                           Text="{Binding UserDisplayLabel}" LineBreakMode="TailTruncation" />
-
-                    <Label Grid.Row="1" Grid.Column="2" Style="{DynamicResource CaptionText}" Text="Memory" />
-                    <Label Grid.Row="2" Grid.Column="2" Style="{DynamicResource BodyStrongText}"
-                           Text="{Binding UserMemoryLabel}" LineBreakMode="TailTruncation" />
-
-                    <Label Grid.Row="1" Grid.Column="3" Style="{DynamicResource CaptionText}" Text="Storage" />
-                    <Label Grid.Row="2" Grid.Column="3" Style="{DynamicResource BodyStrongText}"
-                           Text="{Binding UserStorageLabel}" LineBreakMode="TailTruncation" />
-
-                    <Label Grid.Row="1" Grid.Column="4" Style="{DynamicResource CaptionText}" Text="Graphics" />
-                    <Label Grid.Row="2" Grid.Column="4" Style="{DynamicResource BodyStrongText}"
-                           Text="{Binding UserGpuLabel}" LineBreakMode="TailTruncation" />
-
-                    <HorizontalStackLayout Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="5"
-                                           Spacing="8" Margin="0,8,0,0">
-                        <Label Style="{DynamicResource CaptionText}"
-                               VerticalOptions="Center"
-                               Text="Screen diagonal (in):" />
-                        <Entry Placeholder="e.g. 27"
-                               WidthRequest="120"
-                               Keyboard="Numeric"
-                               Text="{Binding DiagonalInput}" />
-                    </HorizontalStackLayout>
-                </Grid>
+                                <VerticalStackLayout IsVisible="{Binding IsExpanded}" Padding="12,0,12,16">
+                                    <Label Text="{Binding About}" Style="{StaticResource BodyText}" Margin="0,2,0,8" />
+                                    <Grid ColumnDefinitions="112,*,*,112" ColumnSpacing="14" Padding="0,2,0,6">
+                                        <Label Grid.Column="1" Text="Your PC" Style="{StaticResource CaptionText}" />
+                                        <Label Grid.Column="2" Text="This Mac" Style="{StaticResource CaptionText}" />
+                                    </Grid>
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Rows}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:MacDetailRow">
+                                                <Grid ColumnDefinitions="112,*,*,112" ColumnSpacing="14" Padding="0,5">
+                                                    <Label Text="{Binding Metric}" Style="{StaticResource SecondaryText}" />
+                                                    <Label Grid.Column="1" Text="{Binding YourValue}" Style="{StaticResource BodyText}" />
+                                                    <Label Grid.Column="2" Text="{Binding MacValue}" Style="{StaticResource BodyText}" />
+                                                    <controls:RatingLabel Grid.Column="3" Text="{Binding Result}" Rating="{Binding Rating}"
+                                                                          Style="{StaticResource BodyText}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
             </Border>
 
-            <!-- Summary line -->
-            <Label Style="{DynamicResource SecondaryText}"
-                   Text="{Binding Summary}" />
-
-            <!-- Comparison cards -->
-            <CollectionView ItemsSource="{Binding Comparisons}">
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
-                </CollectionView.ItemsLayout>
-
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="models:MacComparisonResult">
-                        <Border Style="{DynamicResource FluentCard}">
-                            <VerticalStackLayout Spacing="10">
-
-                                <!-- Card header: Mac name + verdict pill -->
-                                <Grid ColumnDefinitions="*,Auto"
-                                      RowDefinitions="Auto,Auto"
-                                      ColumnSpacing="12" RowSpacing="2">
-                                    <Label Grid.Row="0" Grid.Column="0"
-                                           Style="{DynamicResource SubtitleText}"
-                                           Text="{Binding Mac.Label}" />
-                                    <Label Grid.Row="1" Grid.Column="0"
-                                           Style="{DynamicResource CaptionText}"
-                                           Text="{Binding Mac.Notes}" />
-
-                                    <Border Grid.Row="0" Grid.Column="1" Grid.RowSpan="2"
-                                            BackgroundColor="{Binding VerdictColor}"
-                                            Padding="10,4" VerticalOptions="Start">
-                                        <Border.StrokeShape>
-                                            <RoundRectangle CornerRadius="12" />
-                                        </Border.StrokeShape>
-                                        <Border.Stroke>
-                                            <SolidColorBrush Color="Transparent" />
-                                        </Border.Stroke>
-                                        <HorizontalStackLayout Spacing="6">
-                                            <Label Text="{Binding VerdictGlyph}"
-                                                   TextColor="White"
-                                                   FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansSemibold}"
-                                                   FontSize="12"
-                                                   VerticalOptions="Center" />
-                                            <Label Text="{Binding Verdict}"
-                                                   TextColor="White"
-                                                   FontAttributes="Bold" FontSize="12"
-                                                   VerticalOptions="Center" />
-                                        </HorizontalStackLayout>
-                                    </Border>
-                                </Grid>
-
-                                <!-- Summary -->
-                                <Label Style="{DynamicResource BodyText}" Text="{Binding Summary}" />
-
-                                <!-- Spec block: starting price + form factor -->
-                                <Border Style="{DynamicResource FluentSubtleCard}">
-                                    <Grid ColumnDefinitions="*,*,*"
-                                          RowDefinitions="Auto,Auto"
-                                          ColumnSpacing="16" RowSpacing="2">
-
-                                        <Label Grid.Row="0" Grid.Column="0" Style="{DynamicResource CaptionText}" Text="Form factor" />
-                                        <Label Grid.Row="1" Grid.Column="0" Style="{DynamicResource BodyStrongText}" Text="{Binding Mac.FormFactor}" />
-
-                                        <Label Grid.Row="0" Grid.Column="1" Style="{DynamicResource CaptionText}" Text="Chip" />
-                                        <Label Grid.Row="1" Grid.Column="1" Style="{DynamicResource BodyStrongText}" Text="{Binding Mac.Chip}" />
-
-                                        <Label Grid.Row="0" Grid.Column="2" Style="{DynamicResource CaptionText}" Text="Starts at" />
-                                        <Label Grid.Row="1" Grid.Column="2" Style="{DynamicResource BodyStrongText}"
-                                               Text="{Binding Mac.StartingPriceUsd, StringFormat='${0:N0}'}" />
-                                    </Grid>
-                                </Border>
-
-                                <!-- Per-point comparison rows header -->
-                                <Grid ColumnDefinitions="2*,2*,2*,90"
-                                      ColumnSpacing="8"
-                                      Padding="0,8,0,4">
-                                    <Label Grid.Column="0" Style="{DynamicResource CaptionText}" Text="Metric" />
-                                    <Label Grid.Column="1" Style="{DynamicResource CaptionText}" Text="Your PC"
-                                           HorizontalTextAlignment="End" />
-                                    <Label Grid.Column="2" Style="{DynamicResource CaptionText}" Text="This Mac"
-                                           HorizontalTextAlignment="End" />
-                                    <Label Grid.Column="3" Style="{DynamicResource CaptionText}" Text="Result"
-                                           HorizontalTextAlignment="End" />
-                                </Grid>
-
-                                <!-- Per-point rows -->
-                                <CollectionView ItemsSource="{Binding Rows}">
-                                    <CollectionView.ItemsLayout>
-                                        <LinearItemsLayout Orientation="Vertical" ItemSpacing="0" />
-                                    </CollectionView.ItemsLayout>
-                                    <CollectionView.ItemTemplate>
-                                        <DataTemplate x:DataType="models:MacComparisonRow">
-                                            <VerticalStackLayout Spacing="2" Padding="0,6">
-                                                <Grid ColumnDefinitions="2*,2*,2*,90"
-                                                      ColumnSpacing="8">
-                                                    <Label Grid.Column="0" Style="{DynamicResource BodyText}"
-                                                           Text="{Binding Metric}" />
-                                                    <Label Grid.Column="1" Style="{DynamicResource BodyText}"
-                                                           Text="{Binding YourValue}"
-                                                           HorizontalTextAlignment="End" />
-                                                    <Label Grid.Column="2" Style="{DynamicResource BodyText}"
-                                                           Text="{Binding MacValue}"
-                                                           HorizontalTextAlignment="End" />
-                                                    <Label Grid.Column="3" Style="{DynamicResource BodyStrongText}"
-                                                           Text="{Binding Result}"
-                                                           TextColor="{Binding ResultColor}"
-                                                           HorizontalTextAlignment="End" />
-                                                </Grid>
-                                                <Label Style="{DynamicResource CaptionText}"
-                                                       Text="{Binding Note}" />
-                                            </VerticalStackLayout>
-                                        </DataTemplate>
-                                    </CollectionView.ItemTemplate>
-                                </CollectionView>
-                            </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
+            <Label Style="{StaticResource CaptionText}" Margin="0,14,0,0"
+                   Text="Speed points are rounded Geekbench 6 averages. Higher is faster. Differences under 10% count as the same, because you wouldn't notice them." />
 
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>
-

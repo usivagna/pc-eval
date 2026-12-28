@@ -1,184 +1,133 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:PCEval.Controls"
              xmlns:models="clr-namespace:PCEval.Models"
              xmlns:vm="clr-namespace:PCEval.ViewModels"
              x:Class="PCEval.Views.OemComparePage"
              x:DataType="vm:OemCompareViewModel"
-             BackgroundColor="{AppThemeBinding Light={DynamicResource MicaLight}, Dark={DynamicResource MicaDark}}"
-             Title="OEM Compare">
+             Shell.NavBarIsVisible="False"
+             Title="Compare laptops">
 
     <ScrollView>
-        <VerticalStackLayout Padding="24,20" Spacing="16">
+        <VerticalStackLayout x:Name="Body" MaximumWidthRequest="1040" Padding="24,28,24,56">
 
-            <!-- Header -->
-            <VerticalStackLayout Spacing="4">
-                <Label Text="Compare Windows OEM systems"
-                       Style="{DynamicResource TitleLargeText}" />
-                <Label Style="{DynamicResource SecondaryText}"
-                       Text="Side-by-side specs sourced from public PC Part Picker–style data. Pick up to three systems to compare. Best value per spec is highlighted." />
-            </VerticalStackLayout>
+            <Label Text="How does it compare with new laptops?" Style="{StaticResource HeroText}" FontSize="30"
+                   SemanticProperties.HeadingLevel="Level1" />
+            <Label Text="Every laptop here is scored from 1 to 10, the same way as your PC."
+                   Style="{StaticResource LeadText}" Margin="0,6,0,20" />
 
-            <!-- Loading indicator -->
-            <ActivityIndicator IsVisible="{Binding IsLoading}"
-                               IsRunning="{Binding IsLoading}"
-                               HorizontalOptions="Center" />
+            <ActivityIndicator IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" HorizontalOptions="Start" />
 
-            <!-- ── System slot cards ──────────────────────────────────── -->
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+            <!-- Scores. Scrolls sideways when the window is too narrow for four columns. -->
+            <Border Style="{StaticResource ListCard}" Padding="0">
+                <ScrollView Orientation="Horizontal">
+                    <VerticalStackLayout x:Name="ScoreTable" Padding="16,14">
 
-                <!-- Slot 1 -->
-                <Border Grid.Column="0" Style="{DynamicResource FluentCard}">
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="System A" Style="{DynamicResource CaptionText}" />
-                        <Picker ItemsSource="{Binding AllSystems}"
-                                ItemDisplayBinding="{Binding DisplayName}"
-                                SelectedItem="{Binding Slot1, Mode=TwoWay}" />
-                        <VerticalStackLayout Spacing="2">
-                            <Label Text="{Binding Slot1.DisplayName}"
-                                   Style="{DynamicResource TitleText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot1.ChipModel}"
-                                   Style="{DynamicResource SecondaryText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot1.StartingPriceUsd, StringFormat='Starting at ${0:N0}'}"
-                                   Style="{DynamicResource BodyStrongText}" />
+                        <Grid ColumnDefinitions="92,*,*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="4">
+                            <Label Grid.Column="1" Text="Your PC" Style="{StaticResource SecondaryText}" VerticalOptions="Center" />
+                            <Picker Grid.Column="2" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot1}"
+                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
+                                    SemanticProperties.Description="First laptop to compare" />
+                            <Picker Grid.Column="3" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot2}"
+                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
+                                    SemanticProperties.Description="Second laptop to compare" />
+                            <Picker Grid.Column="4" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot3}"
+                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
+                                    SemanticProperties.Description="Third laptop to compare" />
+
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding YourName}" Style="{StaticResource BodyStrongText}" />
+                            <Label Grid.Row="1" Grid.Column="2" Text="{Binding Slot1.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                            <Label Grid.Row="1" Grid.Column="3" Text="{Binding Slot2.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                            <Label Grid.Row="1" Grid.Column="4" Text="{Binding Slot3.DisplayName}" Style="{StaticResource BodyStrongText}" />
+
+                            <Label Grid.Row="2" Grid.Column="2" Text="{Binding Slot1.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
+                            <Label Grid.Row="2" Grid.Column="3" Text="{Binding Slot2.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
+                            <Label Grid.Row="2" Grid.Column="4" Text="{Binding Slot3.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
+                        </Grid>
+
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding ScoreRows}" Margin="0,10,0,8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ScoreRow">
+                                    <VerticalStackLayout>
+                                        <ContentView Style="{StaticResource RowDivider}" Margin="0" />
+                                        <Grid ColumnDefinitions="92,*,*,*,*" ColumnSpacing="14" Padding="0,9">
+                                            <Label Text="{Binding Part}" Style="{StaticResource BodyText}" VerticalOptions="Center" />
+                                            <controls:ScoreText Grid.Column="1" Score="{Binding Yours}" />
+                                            <controls:ScoreText Grid.Column="2" Score="{Binding A}" />
+                                            <controls:ScoreText Grid.Column="3" Score="{Binding B}" />
+                                            <controls:ScoreText Grid.Column="4" Score="{Binding C}" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
                         </VerticalStackLayout>
-                        <Button Text="View on PCPartPicker"
-                                Command="{Binding OpenSlot1Command}"
-                                HorizontalOptions="Start" />
+
+                        <Grid ColumnDefinitions="92,*,*,*,*" ColumnSpacing="14">
+                            <Button Grid.Column="2" Text="See in store" Command="{Binding OpenSlot1Command}"
+                                    Style="{StaticResource QuietButton}" HorizontalOptions="Start"
+                                    SemanticProperties.Hint="Opens the store page in your browser" />
+                            <Button Grid.Column="3" Text="See in store" Command="{Binding OpenSlot2Command}"
+                                    Style="{StaticResource QuietButton}" HorizontalOptions="Start"
+                                    SemanticProperties.Hint="Opens the store page in your browser" />
+                            <Button Grid.Column="4" Text="See in store" Command="{Binding OpenSlot3Command}"
+                                    Style="{StaticResource QuietButton}" HorizontalOptions="Start"
+                                    SemanticProperties.Hint="Opens the store page in your browser" />
+                        </Grid>
                     </VerticalStackLayout>
-                </Border>
+                </ScrollView>
+            </Border>
 
-                <!-- Slot 2 -->
-                <Border Grid.Column="1" Style="{DynamicResource FluentCard}">
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="System B" Style="{DynamicResource CaptionText}" />
-                        <Picker ItemsSource="{Binding AllSystems}"
-                                ItemDisplayBinding="{Binding DisplayName}"
-                                SelectedItem="{Binding Slot2, Mode=TwoWay}" />
-                        <VerticalStackLayout Spacing="2">
-                            <Label Text="{Binding Slot2.DisplayName}"
-                                   Style="{DynamicResource TitleText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot2.ChipModel}"
-                                   Style="{DynamicResource SecondaryText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot2.StartingPriceUsd, StringFormat='Starting at ${0:N0}'}"
-                                   Style="{DynamicResource BodyStrongText}" />
-                        </VerticalStackLayout>
-                        <Button Text="View on PCPartPicker"
-                                Command="{Binding OpenSlot2Command}"
-                                HorizontalOptions="Start" />
-                    </VerticalStackLayout>
-                </Border>
+            <!-- Everything else, for people who want it -->
+            <Border Style="{StaticResource ListCard}" Margin="0,24,0,0">
+                <VerticalStackLayout>
+                    <Grid ColumnDefinitions="*,20" Padding="12,14">
+                        <Label Text="All the specs, side by side" Style="{StaticResource RowTitleText}"
+                               AutomationProperties.IsInAccessibleTree="False" />
+                        <Label Grid.Column="1" Text="{Binding SpecsChevron}" Style="{StaticResource IconText}" FontSize="12" />
+                        <Button Grid.ColumnSpan="2" Margin="-12,-14" Style="{StaticResource RowButton}"
+                                Command="{Binding ToggleSpecsCommand}"
+                                SemanticProperties.Description="{Binding SpecsReadAloud}" />
+                    </Grid>
 
-                <!-- Slot 3 -->
-                <Border Grid.Column="2" Style="{DynamicResource FluentCard}">
-                    <VerticalStackLayout Spacing="10">
-                        <Label Text="System C" Style="{DynamicResource CaptionText}" />
-                        <Picker ItemsSource="{Binding AllSystems}"
-                                ItemDisplayBinding="{Binding DisplayName}"
-                                SelectedItem="{Binding Slot3, Mode=TwoWay}" />
-                        <VerticalStackLayout Spacing="2">
-                            <Label Text="{Binding Slot3.DisplayName}"
-                                   Style="{DynamicResource TitleText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot3.ChipModel}"
-                                   Style="{DynamicResource SecondaryText}"
-                                   LineBreakMode="WordWrap" />
-                            <Label Text="{Binding Slot3.StartingPriceUsd, StringFormat='Starting at ${0:N0}'}"
-                                   Style="{DynamicResource BodyStrongText}" />
-                        </VerticalStackLayout>
-                        <Button Text="View on PCPartPicker"
-                                Command="{Binding OpenSlot3Command}"
-                                HorizontalOptions="Start" />
-                    </VerticalStackLayout>
-                </Border>
-            </Grid>
-
-            <!-- ── Spec sections ──────────────────────────────────────── -->
-            <CollectionView ItemsSource="{Binding SpecGroups}">
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
-                </CollectionView.ItemsLayout>
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="models:SpecGroup">
-                        <Border Style="{DynamicResource FluentCard}">
-                            <VerticalStackLayout Spacing="10">
-
-                                <!-- Section header -->
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{Binding Glyph}"
-                                           FontFamily="{OnPlatform WinUI=Segoe Fluent Icons, Default=OpenSansSemibold}"
-                                           FontSize="20"
-                                           VerticalOptions="Center" />
-                                    <Label Text="{Binding Title}"
-                                           Style="{DynamicResource SubtitleText}" />
-                                </HorizontalStackLayout>
-
-                                <!-- Column headers -->
-                                <Grid ColumnDefinitions="1.4*,*,*,*" ColumnSpacing="12">
-                                    <Label Grid.Column="0" Text="Spec"
-                                           Style="{DynamicResource CaptionText}" />
-                                    <Label Grid.Column="1" Text="System A"
-                                           Style="{DynamicResource CaptionText}"
-                                           HorizontalTextAlignment="End" />
-                                    <Label Grid.Column="2" Text="System B"
-                                           Style="{DynamicResource CaptionText}"
-                                           HorizontalTextAlignment="End" />
-                                    <Label Grid.Column="3" Text="System C"
-                                           Style="{DynamicResource CaptionText}"
-                                           HorizontalTextAlignment="End" />
-                                </Grid>
-
-                                <BoxView HeightRequest="1"
-                                         Color="{AppThemeBinding Light={StaticResource Gray150}, Dark={StaticResource Gray700}}" />
-
-                                <!-- Spec rows -->
-                                <CollectionView ItemsSource="{Binding Rows}">
-                                    <CollectionView.ItemsLayout>
-                                        <LinearItemsLayout Orientation="Vertical" ItemSpacing="6" />
-                                    </CollectionView.ItemsLayout>
-                                    <CollectionView.ItemTemplate>
-                                        <DataTemplate x:DataType="models:SpecRow">
-                                            <Grid ColumnDefinitions="1.4*,*,*,*" ColumnSpacing="12">
-                                                <Label Grid.Column="0"
-                                                       Text="{Binding Label}"
-                                                       Style="{DynamicResource BodyText}" />
-                                                <Label Grid.Column="1"
-                                                       Text="{Binding ValueA}"
-                                                       TextColor="{Binding ColorA}"
-                                                       Style="{DynamicResource BodyStrongText}"
-                                                       HorizontalTextAlignment="End"
-                                                       LineBreakMode="WordWrap" />
-                                                <Label Grid.Column="2"
-                                                       Text="{Binding ValueB}"
-                                                       TextColor="{Binding ColorB}"
-                                                       Style="{DynamicResource BodyStrongText}"
-                                                       HorizontalTextAlignment="End"
-                                                       LineBreakMode="WordWrap" />
-                                                <Label Grid.Column="3"
-                                                       Text="{Binding ValueC}"
-                                                       TextColor="{Binding ColorC}"
-                                                       Style="{DynamicResource BodyStrongText}"
-                                                       HorizontalTextAlignment="End"
-                                                       LineBreakMode="WordWrap" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </CollectionView.ItemTemplate>
-                                </CollectionView>
-
+                    <ScrollView Orientation="Horizontal" IsVisible="{Binding IsSpecsOpen}">
+                        <VerticalStackLayout x:Name="SpecTable" Padding="12,0,12,12">
+                            <Label Text="A check mark shows the best one in each row. Points are rounded test averages: Geekbench 6 for processors, 3DMark Time Spy for graphics."
+                                   Style="{StaticResource SecondaryText}" Margin="0,0,0,10" />
+                            <Grid ColumnDefinitions="1.2*,*,*,*" ColumnSpacing="14">
+                                <Label Grid.Column="1" Text="{Binding Slot1.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                                <Label Grid.Column="2" Text="{Binding Slot2.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                                <Label Grid.Column="3" Text="{Binding Slot3.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                            </Grid>
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding SpecGroups}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="models:SpecGroup">
+                                        <VerticalStackLayout>
+                                            <Label Text="{Binding Title}" Style="{StaticResource RowTitleText}"
+                                                   SemanticProperties.HeadingLevel="Level3" Margin="0,22,0,6" />
+                                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Rows}">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:SpecRow">
+                                                        <Grid ColumnDefinitions="1.2*,*,*,*" ColumnSpacing="14" Padding="0,4">
+                                                            <Label Text="{Binding Label}" Style="{StaticResource SecondaryText}" />
+                                                            <Label Grid.Column="1" Text="{Binding TextA}" Style="{StaticResource BodyText}" />
+                                                            <Label Grid.Column="2" Text="{Binding TextB}" Style="{StaticResource BodyText}" />
+                                                            <Label Grid.Column="3" Text="{Binding TextC}" Style="{StaticResource BodyText}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </VerticalStackLayout>
+                                        </VerticalStackLayout>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </VerticalStackLayout>
+            </Border>
 
-            <!-- Footer -->
-            <Label Style="{DynamicResource CaptionText}"
-                   HorizontalTextAlignment="Center"
-                   Text="Highlighted values are the best in the comparison. Specs are best-effort approximations from public reviews and benchmark databases — click through to PCPartPicker for the latest pricing and configurations." />
+            <Label Style="{StaticResource CaptionText}" Margin="0,14,0,0"
+                   Text="Checked in December 2026. Each price is for the exact version listed here. Prices change often, so check with the store before you buy." />
 
         </VerticalStackLayout>
     </ScrollView>

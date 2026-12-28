@@ -1,13 +1,76 @@
-# pc-eval
-Tools to evaluate the hardware of a PC.
+# PC Evaluator
+
+Tells you, in plain language, whether your Windows PC is good or bad, and why.
+
+https://github.com/user-attachments/assets/3e0cec96-ce5d-41f4-9ccc-b0af062b3ff1
+
+## Get it
+
+1. **[Download PCEval-Setup.exe](https://github.com/usivagna/pc-eval/releases/latest/download/PCEval-Setup.exe)**
+2. Open it and select **Install**. You don't need an administrator password.
+3. Read your score. Next time, open **PC Evaluator** from the Start menu.
+
+It works on Windows 11, and on Windows 10 version 2004 or later. Nothing it finds leaves your PC.
+
+> **If Windows warns you:** that's because the app isn't signed, not because something is wrong with it.
+> If your browser asks, select **Keep**. If Windows says it protected your PC, select **More info**, then **Run anyway**.
+
+To remove it, go to **Settings > Apps > Installed apps**.
+
+## Use it
+
+**Your PC** opens first and checks your PC by itself.
+
+- **The answer:** one score out of 10, plus the strongest and weakest parts.
+- **Six scored parts:** processor (CPU), graphics (GPU), AI (NPU), display, memory (RAM)
+  and storage. Select one to see what it does, what your PC has, and whether you can improve it.
+- **What it can handle:** a yes, no or "with some waiting" for things like video calls,
+  photo editing, new games and Windows' AI features.
+- **Free fixes:** if your screen is set below what it can do, or your drive is nearly full,
+  it says so and tells you what to do.
+- **Screen sharpness check:** open *Display* to change the screen size or how far away you
+  sit, and see whether you could still pick out single dots (what Apple calls "Retina").
+
+**Compare laptops** scores up to three new laptops next to your PC, using the same rules.
+Every spec is one click away.
+
+**Compare with Macs** says for each Mac whether it or your PC is ahead, and on what.
+
+## How the score works
+
+| Part | Counts for | Based on |
+|------|-----------|----------|
+| Processor | 25% | Geekbench 6 averages for that chip family |
+| Memory | 20% | How much there is |
+| Display | 20% | Sharpness at your distance, color range, refresh rate, HDR |
+| Graphics | 15% | 3DMark Time Spy averages for that chip |
+| Storage | 10% | Kind of drive and size |
+| AI | 10% | NPU speed. Windows' AI features need 40 TOPS and 16 GB of memory |
+
+| Score | 1–2 | 3–4 | 5–6 | 7–8 | 9–10 |
+|-------|-----|-----|-----|-----|------|
+| Means | Poor | Weak | OK | Good | Excellent |
+
+The yardstick is a laptop you could buy new in 2026. It isn't a live speed test: the app
+looks up your parts by name and uses rounded, published averages. A part that can't be
+checked is left out of the score, never counted as zero.
+
+## Where the numbers come from
+
+Everything was last checked in **December 2026**.
+
+| What | Source |
+|------|--------|
+| Processor speeds | Geekbench 6 averages from Notebookcheck and EveryMac |
+| Graphics speeds | 3DMark Time Spy averages from Notebookcheck. Macs can't run that test, so theirs are worked out from 3DMark Steel Nomad Light |
+| 15 Macs | Specs and US prices from apple.com, for the cheapest version of each |
+| 9 Windows laptops | Specs and US prices from the maker or a store that sells it, for one exact version of each |
 
 ---
 
-## .NET MAUI App (Primary — WinUI 3 on Windows)
+## For developers
 
-The application has been migrated to **.NET MAUI** (Multi-platform App UI), which
-uses **WinUI 3** as its native UI layer on Windows and runs natively on macOS,
-iOS, and Android as well.
+The app is built with **.NET MAUI**, which uses **WinUI 3** on Windows.
 
 ### Project structure
 
@@ -15,72 +78,45 @@ iOS, and Android as well.
 src/
 ├── PCEval.sln                        # Visual Studio solution
 ├── PCEval/                           # .NET MAUI application
-│   ├── PCEval.csproj                 # Multi-target project (net9.0-windows/macos/ios/android)
 │   ├── MauiProgram.cs                # App entry point and DI setup
-│   ├── App.xaml / App.xaml.cs        # Application class
-│   ├── AppShell.xaml / .cs           # Tab-bar shell
-│   ├── Models/
-│   │   ├── DisplayInfo.cs            # Display data model
-│   │   ├── DisplayScorecardRow.cs    # Scorecard row model
-│   │   ├── PerformanceTier.cs        # CPU tier data model
-│   │   ├── ProcessorInfo.cs          # Processor data model
-│   │   └── ProcessorScorecardRow.cs  # Processor scorecard row
+│   ├── AppShell.xaml / .cs           # The three tabs
+│   ├── Controls/RatingControls.cs    # Score bar, rating colors and labels
+│   ├── Models/                       # Detected hardware, the report, comparison data
 │   ├── Services/
-│   │   ├── DisplayLogic.cs           # EDID parsing, gamut maths, scorecard (port of display_info.py)
-│   │   ├── DisplayService.cs         # OS-level display detection (Windows/macOS/Linux)
-│   │   ├── IDisplayService.cs        # Display service interface
-│   │   ├── ProcessorLogic.cs         # Tier database and scorecard (port of processor_info.py)
-│   │   ├── ProcessorService.cs       # OS-level CPU detection (Windows/macOS/Linux)
-│   │   └── IProcessorService.cs      # Processor service interface
-│   ├── ViewModels/
-│   │   ├── DisplayViewModel.cs       # Display tab ViewModel (MVVM)
-│   │   ├── ProcessorViewModel.cs     # Processor tab ViewModel (MVVM)
-│   │   └── RetinaCheckerViewModel.cs # Retina Checker ViewModel
-│   ├── Views/
-│   │   ├── DisplayPage.xaml / .cs    # Display evaluation tab
-│   │   ├── ProcessorPage.xaml / .cs  # Processor evaluation tab
-│   │   └── RetinaCheckerPage.xaml / .cs  # Retina Display Checker tab
+│   │   ├── PcScoreLogic.cs           # Scores and every plain-language sentence
+│   │   ├── ProcessorLogic.cs         # Processor families: speed, year, NPU
+│   │   ├── GraphicsLogic.cs          # Graphics chips: speed
+│   │   ├── DisplayLogic.cs           # EDID parsing, color range, pixel density
+│   │   ├── MacLineupLogic.cs         # Mac data and comparison
+│   │   ├── OemCatalogLogic.cs        # Scores catalog laptops with the same rules
+│   │   ├── PcSnapshotService.cs      # Checks the PC once, shared by every page
+│   │   └── *Service.cs               # Read the hardware on each operating system
+│   ├── ViewModels/                   # One per page, plus one per row
+│   ├── Views/                        # OverviewPage ("Your PC"), OemComparePage, MacLineupPage
+│   ├── Resources/Raw/oem-catalog.json  # Laptops on the comparison page
 │   └── Platforms/
-│       ├── Windows/                  # WinUI 3 entry point + package manifest
-│       ├── MacCatalyst/              # macOS entry point
-│       ├── iOS/                      # iOS entry point
-│       └── Android/                  # Android entry point
-└── PCEval.Tests/                     # xUnit test project
-    ├── DisplayLogicTests.cs          # Tests for EDID parsing, gamut, scorecard
-    ├── ProcessorLogicTests.cs        # Tests for tier matching and scoring
-    └── RetinaCheckerTests.cs         # Tests for PPI and Retina calculations
+│       ├── Windows/WindowsHardware.cs  # Reads hardware with Win32 and registry calls
+│       └── MacCatalyst, iOS, Android
+└── PCEval.Tests/                     # xUnit tests for all the logic above
 ```
 
-### Download & Install (pre-built releases)
+### Keep it up to date
 
-Pre-built packages for every tagged release are published automatically on the
-[GitHub Releases page](https://github.com/usivagna/pc-eval/releases).
+New chips and laptops come out all the time, so check these about once a year:
 
-| Platform | File | Notes |
-|----------|------|-------|
-| **Windows** (x64) | `PCEval-<version>-windows-x64.zip` | Extract and run `PCEval.exe` |
-| **macOS** (Mac Catalyst) | `PCEval-<version>-macos.pkg` or `PCEval-<version>-macos.zip` | `.pkg` when available (double-click to install); otherwise `.zip` containing a `.app` bundle — drag to Applications. Allow the unsigned app in **System Settings → Privacy & Security**. |
-| **Android** | `PCEval-<version>-android.apk` | Enable **Install unknown apps** for your browser/file manager before sideloading |
+- **Chips:** the tables in `ProcessorLogic.cs` and `GraphicsLogic.cs`.
+- **Macs:** the list in `MacLineupLogic.cs`.
+- **Windows laptops:** `Resources/Raw/oem-catalog.json`.
+- **What counts as good:** the scoring rules and wording in `PcScoreLogic.cs`.
+- **The date people see:** at the bottom of `OemComparePage.xaml`, at the top of `MacLineupPage.xaml`, and above.
 
-> **iOS** builds are not included in automated releases because they require an
-> Apple Developer certificate. Build from source (see below) or use TestFlight.
+### What you need to build it
 
-### Requirements (build from source)
+- Windows 11, or Windows 10 version 2004 or later
+- The .NET 9 SDK. `global.json` picks it, because newer ones refuse to build .NET 9 apps
+- The .NET MAUI tools: `dotnet workload install maui`
 
-| Requirement | Version |
-|-------------|---------|
-| .NET SDK    | 9.0 or later |
-| .NET MAUI workload | `dotnet workload install maui` |
-| Windows target | Windows 10 1903 / SDK 10.0.19041+ |
-| macOS target | Xcode 15+ (macOS 14+) |
-
-### Install the MAUI workload (build from source)
-
-```bash
-dotnet workload install maui
-```
-
-### Build and run on Windows (WinUI 3)
+### Build and run it
 
 ```bash
 cd src
@@ -88,59 +124,37 @@ dotnet build PCEval/PCEval.csproj -f net9.0-windows10.0.19041.0
 dotnet run   --project PCEval/PCEval.csproj -f net9.0-windows10.0.19041.0
 ```
 
-### Build and run on macOS
-
-```bash
-cd src
-dotnet build PCEval/PCEval.csproj -f net9.0-maccatalyst
-dotnet run   --project PCEval/PCEval.csproj -f net9.0-maccatalyst
-```
-
-### Run the unit tests (no MAUI workload needed)
+### Run the unit tests (no MAUI tools needed)
 
 ```bash
 cd src
 dotnet test PCEval.Tests/PCEval.Tests.csproj
 ```
 
-All 74 tests cover EDID parsing, gamut coverage (Sutherland-Hodgman), scorecard
-logic, tier matching, and Retina PPI calculations.
+The tests cover scoring, processor and graphics lookup, both comparison pages, EDID
+parsing, color range (Sutherland-Hodgman) and pixel density.
 
-### Features
+### Publish a release
 
-**Tab 1 – Display**
+1. On GitHub, go to **Actions > Release > Run workflow**.
+2. Leave the branch on `main`, type a version such as `1.0.0`, and select **Run workflow**.
 
-Auto-detects all connected monitors and scores each one independently against
-Apple Retina Display reference targets.  Multi-monitor support: a dropdown
-selector appears when more than one monitor is connected.
+Pushing a tag such as `v1.0.0` does the same. A few minutes later the release has two files:
 
-- Resolution, refresh rate, adaptive sync range
-- HDR support tier (from EDID CTA-861 HDR Static Metadata)
-- Colour gamut coverage — sRGB, DCI-P3, and Adobe RGB (Sutherland-Hodgman)
-- Physical diagonal size (from EDID)
-- ICC / colour profile name
-- Panel interface type (from EDID)
+| File | For |
+|------|-----|
+| `PCEval-Setup.exe` | Most people. `src/installer.iss` makes it |
+| `PCEval-<version>-windows-x64.zip` | People who don't want to install anything. Extract it all, then open `PCEval.exe` inside |
 
-Scorecard per display: Pixel Density (PPI), DCI-P3 Gamut, Refresh Rate, HDR Support.
+Pull requests run the tests and the same build, but never publish anything.
 
-**Tab 2 – Processor**
+### Other platforms
 
-Auto-detects the CPU / SoC and scores it across seven dimensions (single-core,
-multi-core, efficiency, sustained, GPU, real-world, platform) vs the Apple M3 Pro
-baseline.  Includes strengths, weaknesses, and consumer-friendly notes.
+This app is for Windows. It reads the hardware through the registry, Win32 and the data each
+screen sends (EDID), without admin rights and without starting other programs.
 
-**Tab 3 – Retina Checker**
-
-Standalone Retina Display Checker — enter your screen diagonal and viewing
-distance to see whether your display qualifies as a Retina Display.
-
-### Platform support
-
-| Platform | Resolution / Refresh | EDID | ICC Profile | HDR / Sync |
-|----------|---------------------|------|-------------|------------|
-| Windows (WinUI 3) | WMI Win32_VideoController | Registry (PnP) | WMI registry | EDID CTA-861 |
-| macOS | `system_profiler` | `ioreg` | ColorSync | `system_profiler` |
-| Linux | `xrandr` | `/sys/class/drm/*/edid` | Not currently detected | `xrandr` |
+The project also has Mac, iOS and Android versions, but they can't read the hardware yet.
+Every part shows as "Not checked", so releases leave them out.
 
 ---
 

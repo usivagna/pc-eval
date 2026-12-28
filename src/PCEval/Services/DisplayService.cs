@@ -7,10 +7,8 @@ using DisplayInfo = PCEval.Models.DisplayInfo;
 namespace PCEval.Services;
 
 /// <summary>
-/// Cross-platform display information service.
-/// Delegates to platform-specific collectors at runtime.
-/// Ported from display_info.py (_get_windows_info_all, _get_macos_info, _get_linux_info,
-/// _get_windows_info_all, _get_macos_info_all, _get_linux_info_all).
+/// Reads every connected screen, with the built-in one first. Windows details come from
+/// <c>WindowsHardware</c>; macOS and Linux were ported from display_info.py.
 /// </summary>
 public class DisplayService : IDisplayService
 {
@@ -21,16 +19,18 @@ public class DisplayService : IDisplayService
     {
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                return GetWindowsDisplaysInfo();
+#if WINDOWS
+            return WindowsHardware.ReadDisplays();
+#else
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 return GetMacOsDisplaysInfo();
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 return GetLinuxDisplaysInfo();
+#endif
         }
         catch { /* fall through to default */ }
 
-        return [new DisplayInfo()];
+        return [];
     }
 
     // ── Shared helper ──────────────────────────────────────────────────────
@@ -68,120 +68,6 @@ public class DisplayService : IDisplayService
         {
             return "";
         }
-    }
-
-    // ── Windows ────────────────────────────────────────────────────────────
-
-    private List<DisplayInfo> GetWindowsDisplaysInfo()
-    {
-        var displays = new List<DisplayInfo>();
-
-        // Per-monitor resolution via Win32_VideoController
-        string vcJson = Run("powershell",
-            "-NoProfile -Command \"Get-WmiObject Win32_VideoController | " +
-            "Select-Object CurrentHorizontalResolution,CurrentVerticalResolution," +
-            "CurrentRefreshRate | ConvertTo-Json\"");
-
-        var vcList = new List<JsonElement>();
-        if (!string.IsNullOrWhiteSpace(vcJson))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(vcJson.Trim());
-                if (doc.RootElement.ValueKind == JsonValueKind.Array)
-                    foreach (var el in doc.RootElement.EnumerateArray())
-                        vcList.Add(el.Clone());
-                else
-                    vcList.Add(doc.RootElement.Clone());
-            }
-            catch { /* ignore JSON errors */ }
-        }
-
-        // Per-monitor EDID from registry
-        string edidScript =
-            "$mons = Get-PnpDevice -Class Monitor -Status OK -ErrorAction SilentlyContinue; " +
-            "foreach ($mon in $mons) { " +
-            "  $path = 'HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\' + $mon.InstanceId + '\\Device Parameters'; " +
-            "  $item = Get-ItemProperty $path -Name EDID -ErrorAction SilentlyContinue; " +
-            "  if ($item) { [BitConverter]::ToString($item.EDID).Replace('-','') } else { '' } }";
-        string edidOut = Run("powershell", $"-NoProfile -Command \"{edidScript}\"");
-
-        var edidLines = (edidOut ?? "")
-            .Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .ToList();
-
-        int monitorCount = Math.Max(vcList.Count, Math.Max(edidLines.Count, 1));
-
-        for (int i = 0; i < monitorCount; i++)
-        {
-            var info = new DisplayInfo();
-
-            // Resolution
-            if (i < vcList.Count)
-            {
-                var vc = vcList[i];
-                TryGetInt(vc, "CurrentHorizontalResolution", out int w);
-                TryGetInt(vc, "CurrentVerticalResolution",   out int h);
-                TryGetDouble(vc, "CurrentRefreshRate",       out double rr);
-                if (w > 0) info.ResolutionWidth  = w;
-                if (h > 0) info.ResolutionHeight = h;
-                if (rr > 0) info.RefreshRate = rr;
-            }
-
-            // EDID
-            if (i < edidLines.Count && edidLines[i].Length >= 256)
-            {
-                try
-                {
-                    byte[] edidBytes = Convert.FromHexString(edidLines[i]);
-                    var edidInfo     = DisplayLogic.ParseEdid(edidBytes);
-                    MergeEdid(info, edidInfo);
-                }
-                catch { /* skip malformed EDID */ }
-            }
-
-            // Prefer EDID max refresh over WMI
-            if (info.MaxRefreshHz.HasValue &&
-                (info.RefreshRate ?? 0) < info.MaxRefreshHz.Value)
-                info.RefreshRate = info.MaxRefreshHz.Value;
-
-            // HDR
-            if (info.HdrTier is null && info.HdrSupported == true)
-            {
-                info.HdrTier = "HDR" +
-                    (info.MaxLuminanceNits.HasValue ? $" (~{info.MaxLuminanceNits} cd/m²)" : "");
-            }
-
-            // Adaptive sync
-            if (info.MinRefreshHz.HasValue && info.MaxRefreshHz.HasValue &&
-                info.MaxRefreshHz > info.MinRefreshHz)
-            {
-                info.AdaptiveSync      = true;
-                info.AdaptiveSyncRange = $"{info.MinRefreshHz}–{info.MaxRefreshHz} Hz";
-            }
-
-            // ICC profile
-            if (i == 0) // primary display only for ICC
-            {
-                string iccOut = Run("powershell",
-                    "-NoProfile -Command \"Get-ChildItem " +
-                    "'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\" +
-                    "{4d36e96e-e325-11ce-bfc1-08002be10318}\\*' " +
-                    "-ErrorAction SilentlyContinue | ForEach-Object { " +
-                    "$p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; " +
-                    "if ($p.ICMProfile) { $p.ICMProfile -join ', ' } " +
-                    "} | Select-Object -First 1\"");
-                if (!string.IsNullOrWhiteSpace(iccOut))
-                {
-                    info.IccProfileName = iccOut.Trim();
-                }
-            }
-
-            displays.Add(info);
-        }
-
-        return displays.Count > 0 ? displays : [new DisplayInfo()];
     }
 
     // ── macOS ──────────────────────────────────────────────────────────────
@@ -401,21 +287,5 @@ public class DisplayService : IDisplayService
         target.HdrTier          ??= edid.HdrTier;
         target.HdrSupported     ??= edid.HdrSupported;
         target.MaxLuminanceNits ??= edid.MaxLuminanceNits;
-    }
-
-    private static bool TryGetInt(JsonElement el, string prop, out int value)
-    {
-        value = 0;
-        if (el.TryGetProperty(prop, out var v))
-            return v.TryGetInt32(out value);
-        return false;
-    }
-
-    private static bool TryGetDouble(JsonElement el, string prop, out double value)
-    {
-        value = 0;
-        if (el.TryGetProperty(prop, out var v))
-            return v.TryGetDouble(out value);
-        return false;
     }
 }

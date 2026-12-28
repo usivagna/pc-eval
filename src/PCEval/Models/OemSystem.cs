@@ -1,96 +1,74 @@
 namespace PCEval.Models;
 
 /// <summary>
-/// A Windows OEM system in the comparison catalog. Mirrors the shape of an
-/// apple.com/mac/compare entry but populated from PC Part Picker–style specs.
-/// All numeric "score" fields are best-effort approximations from public
-/// reviews and benchmark databases; treat them as rough relative indicators.
+/// A Windows laptop people can buy new. Every value describes one exact version of it and comes
+/// from the maker's spec sheet. Zero or empty means the maker doesn't say.
 /// </summary>
 public class OemSystem
 {
-    public string Id { get; set; } = "";
     public string Brand { get; set; } = "";
     public string Model { get; set; } = "";
-    public string FormFactor { get; set; } = "Laptop";
-    public decimal StartingPriceUsd { get; set; }
-    public string PcPartPickerUrl { get; set; } = "";
-    public string OperatingSystem { get; set; } = "Windows 11 Home";
+    /// <summary>What to call it, e.g. "Laptop", "2-in-1" or "Gaming laptop".</summary>
+    public string Kind { get; set; } = "Laptop";
+    /// <summary>US price of this exact version when the catalog was last checked.</summary>
+    public decimal PriceUsd { get; set; }
+    public string ShopUrl { get; set; } = "";
 
-    // Chip
+    // Processor and graphics names are ones ProcessorLogic and GraphicsLogic recognize
     public string ChipModel { get; set; } = "";
     public int ChipCores { get; set; }
-    public int ChipThreads { get; set; }
-    public double ChipBaseGhz { get; set; }
     public double ChipBoostGhz { get; set; }
-    public int ChipTdpWatts { get; set; }
-    public int CinebenchR23Multi { get; set; }
 
-    // Memory
+    // Memory and storage
     public int MemoryGb { get; set; }
     public string MemoryType { get; set; } = "";
-    public int MemorySpeedMhz { get; set; }
     public bool MemoryUpgradable { get; set; }
-
-    // Storage
     public int StorageGb { get; set; }
-    public string StorageInterface { get; set; } = "";
-    public int StorageReadMBps { get; set; }
-    public int StorageWriteMBps { get; set; }
 
     // Graphics
     public string GpuModel { get; set; } = "";
+    /// <summary>The graphics chip's own memory. Zero when it borrows the PC's memory.</summary>
     public int GpuVramGb { get; set; }
-    public int Gpu3DMarkTimeSpy { get; set; }
 
     // Display
     public double DisplaySizeInches { get; set; }
     public string DisplayResolution { get; set; } = "";
     public string DisplayPanel { get; set; } = "";
     public int DisplayRefreshHz { get; set; }
+    /// <summary>Everyday brightness, not the short peaks some screens reach in HDR movies.</summary>
     public int DisplayBrightnessNits { get; set; }
     public string DisplayColorGamut { get; set; } = "";
-    public int DisplayPpi { get; set; }
+    public bool DisplayHdr { get; set; }
+    public bool Touchscreen { get; set; }
 
     // Battery
-    public int BatteryWh { get; set; }
+    public double BatteryWh { get; set; }
     public int BatteryClaimedHours { get; set; }
 
-    // Connectivity
-    public int UsbA { get; set; }
-    public int UsbC { get; set; }
-    public int Thunderbolt { get; set; }
-    public bool Hdmi { get; set; }
-    public bool SdReader { get; set; }
-    public string WifiVersion { get; set; } = "";
-    public string BluetoothVersion { get; set; } = "";
-
-    // Camera & audio
+    // Everything else
+    public string Ports { get; set; } = "";
     public string Webcam { get; set; } = "";
-    public bool WindowsHelloIr { get; set; }
-    public int Speakers { get; set; }
-    public int Mics { get; set; }
-
-    // Physical
+    public bool FaceSignIn { get; set; }
     public double WeightKg { get; set; }
     public string Dimensions { get; set; } = "";
+    public string WindowsEdition { get; set; } = "Windows 11 Home";
 
     public string DisplayName => $"{Brand} {Model}";
 }
 
 /// <summary>
-/// One row inside a spec section: a label plus a value per slot, with the
-/// index of the winning slot (-1 for non-comparable / tied rows). The Color*
-/// helpers return the accent color when that slot is the winner so the view
-/// can bind <c>TextColor</c> directly with no converter.
+/// One row of the full spec table. <paramref name="WinnerIndex"/> is the column with the
+/// best value, or -1 when there is no clear best. The best value gets a check mark, so it
+/// never relies on color alone.
 /// </summary>
 public record SpecRow(string Label, string ValueA, string ValueB, string ValueC, int WinnerIndex)
 {
-    private static readonly Color Accent = Color.FromArgb("#512BD4");
+    public string TextA => Mark(ValueA, 0);
+    public string TextB => Mark(ValueB, 1);
+    public string TextC => Mark(ValueC, 2);
 
-    public Color? ColorA => WinnerIndex == 0 ? Accent : null;
-    public Color? ColorB => WinnerIndex == 1 ? Accent : null;
-    public Color? ColorC => WinnerIndex == 2 ? Accent : null;
+    private string Mark(string value, int index) => WinnerIndex == index ? $"✓ {value}" : value;
 }
 
-/// <summary>A group of related spec rows (e.g. "Chip", "Memory").</summary>
-public record SpecGroup(string Title, string Glyph, IReadOnlyList<SpecRow> Rows);
+/// <summary>A group of related spec rows (e.g. "Processor", "Memory").</summary>
+public record SpecGroup(string Title, IReadOnlyList<SpecRow> Rows);

@@ -5,8 +5,8 @@ using PCEval.Models;
 namespace PCEval.Services;
 
 /// <summary>
-/// Cross-platform processor information service.
-/// Ported from processor_info.py.
+/// Reads which processor this PC has. Windows details come from
+/// <c>WindowsHardware</c>; macOS and Linux were ported from processor_info.py.
 /// </summary>
 public class ProcessorService : IProcessorService
 {
@@ -19,24 +19,16 @@ public class ProcessorService : IProcessorService
 
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                PopulateWindowsInfo(info);
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+#if WINDOWS
+            WindowsHardware.ReadProcessor(info);
+#else
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 PopulateMacOsInfo(info);
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 PopulateLinuxInfo(info);
+#endif
         }
         catch { /* ignore platform errors */ }
-
-        // Infer vendor and architecture from model string
-        string model    = info.CpuModel ?? "";
-        string vendorId = "";
-        if (!string.IsNullOrEmpty(model))
-        {
-            info.Vendor       ??= ProcessorLogic.InferVendor(model, vendorId);
-            info.Architecture ??= ProcessorLogic.InferArch(model, vendorId);
-            info.Tier         = ProcessorLogic.MatchTier(model);
-        }
 
         return info;
     }
@@ -75,36 +67,6 @@ public class ProcessorService : IProcessorService
         catch
         {
             return "";
-        }
-    }
-
-    // ── Windows ────────────────────────────────────────────────────────────
-
-    private static void PopulateWindowsInfo(ProcessorInfo info)
-    {
-        string out_ = Run("powershell",
-            "-NoProfile -Command \"Get-CimInstance Win32_Processor | " +
-            "Select-Object Name,NumberOfCores,NumberOfLogicalProcessors," +
-            "MaxClockSpeed,Manufacturer,Caption | Format-List\"");
-
-        Match m;
-        m = Regex.Match(out_, @"Name\s*:\s*(.+)");
-        if (m.Success) info.CpuModel = m.Groups[1].Value.Trim();
-
-        m = Regex.Match(out_, @"NumberOfCores\s*:\s*(\d+)");
-        if (m.Success) info.TotalCores = int.Parse(m.Groups[1].Value);
-
-        m = Regex.Match(out_, @"NumberOfLogicalProcessors\s*:\s*(\d+)");
-        if (m.Success) info.TotalThreads = int.Parse(m.Groups[1].Value);
-
-        m = Regex.Match(out_, @"MaxClockSpeed\s*:\s*(\d+)");
-        if (m.Success) info.MaxFreqMhz = int.Parse(m.Groups[1].Value);
-
-        m = Regex.Match(out_, @"Manufacturer\s*:\s*(.+)");
-        if (m.Success)
-        {
-            string mfr = m.Groups[1].Value.Trim();
-            info.Vendor ??= ProcessorLogic.InferVendor(info.CpuModel ?? "", mfr);
         }
     }
 
@@ -178,8 +140,6 @@ public class ProcessorService : IProcessorService
         if (m.Success && double.TryParse(m.Groups[1].Value, out double maxMhz))
             info.MaxFreqMhz = maxMhz;
 
-        m = Regex.Match(lscpu, @"^Architecture:\s*(.+)", RegexOptions.Multiline);
-        if (m.Success) info.Architecture = m.Groups[1].Value.Trim();
 
         m = Regex.Match(lscpu, @"^Model name:\s*(.+)", RegexOptions.Multiline);
         if (m.Success) info.CpuModel ??= m.Groups[1].Value.Trim();
