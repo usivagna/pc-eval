@@ -2,6 +2,8 @@
 
 Tells you, in plain language, whether your Windows PC is good or bad, and why.
 
+https://github.com/user-attachments/assets/3e0cec96-ce5d-41f4-9ccc-b0af062b3ff1
+
 ## Get it
 
 1. **[Download PCEval-Setup.exe](https://github.com/usivagna/pc-eval/releases/latest/download/PCEval-Setup.exe)**
