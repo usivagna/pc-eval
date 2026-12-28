@@ -34,22 +34,32 @@ public static class OemCatalogLogic
 
     public static IReadOnlyList<OemSystem> Find(IEnumerable<OemSystem> laptops, LaptopSearch search)
     {
-        string[] words = Simplify(search.Words).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var found = laptops.Where(l =>
-            (search.Brand is null || l.Brand == search.Brand) &&
-            (search.Kind is null || l.Kind == search.Kind) &&
-            l.PriceUsd >= search.MinPrice && l.PriceUsd < search.MaxPrice &&
-            words.All(Simplify(Describe(l)).Contains));
+        string phrase = Simplify(search.Words);
+        string[] words = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var found = laptops
+            .Where(l => (search.Brand is null || l.Brand == search.Brand) &&
+                        (search.Kind is null || l.Kind == search.Kind) &&
+                        l.PriceUsd >= search.MinPrice && l.PriceUsd < search.MaxPrice)
+            .Select(l => (Laptop: l, Text: $" {Simplify(Describe(l))} "))
+            .Where(l => words.All(word => HasWord(l.Text, word)));
 
         // Someone who types "mac mini" wants the Mac mini, not a MacBook with a Mini-LED screen.
-        var closest = found.OrderByDescending(l => words.All(Simplify(l.DisplayName).Contains));
+        var closest = found.OrderByDescending(l => l.Text.Contains($" {phrase}"));
         return (search.Order switch
         {
-            LaptopOrder.BestScore   => closest.ThenBy(l => l.IsDesktop).ThenByDescending(ExactScore).ThenBy(l => l.PriceUsd),
-            LaptopOrder.LowestPrice => closest.ThenBy(l => l.PriceUsd).ThenByDescending(ExactScore),
-            _                       => closest.ThenBy(l => l.DisplayName, StringComparer.OrdinalIgnoreCase),
-        }).ToList();
+            LaptopOrder.BestScore   => closest.ThenBy(l => l.Laptop.IsDesktop).ThenByDescending(l => ExactScore(l.Laptop)).ThenBy(l => l.Laptop.PriceUsd),
+            LaptopOrder.LowestPrice => closest.ThenBy(l => l.Laptop.PriceUsd).ThenByDescending(l => ExactScore(l.Laptop)),
+            _                       => closest.ThenBy(l => l.Laptop.DisplayName, StringComparer.OrdinalIgnoreCase),
+        }).Select(l => l.Laptop).ToList();
     }
+
+    /// <summary>
+    /// Words match from their start, so a half-typed one already finds something. Short numbers must
+    /// match whole, or "core 5" would find every laptop with 512 GB. The "5" in "15.3-inch" isn't one either, but "15" is.
+    /// </summary>
+    private static bool HasWord(string text, string word) => word.Length <= 2 && word.All(char.IsAsciiDigit)
+        ? text.Contains($" {word} ") || text.Contains($" {word}.")
+        : text.Contains($" {word}");
 
     /// <summary>One line that tells similar laptops apart, e.g. "14-inch, Intel Core Ultra 5 325, 16 GB memory, 512 GB storage".</summary>
     public static string Summarize(OemSystem laptop) => string.Join(", ", new[]
@@ -63,7 +73,8 @@ public static class OemCatalogLogic
 
     /// <summary>Everything people might type to find it.</summary>
     private static string Describe(OemSystem l) =>
-        $"{(l.Brand == "Alienware" ? "Dell " : "")}{l.DisplayName} {l.Kind} {Summarize(l)} {l.MemoryGb}GB RAM {l.GpuModel} {l.DisplayPanel} {l.OperatingSystem}";
+        $"{(l.Brand == "Alienware" ? "Dell " : "")}{l.DisplayName} {l.Kind} {Summarize(l)} {l.MemoryGb}GB RAM {l.GpuModel} {l.DisplayPanel} {l.OperatingSystem} " +
+        l.ChipModel.Replace("Ultra X", "Ultra "); // "Ultra 7" should find the Ultra X7 too
 
     private static string Simplify(string text) =>
         Regex.Replace(Regex.Replace(text.ToLowerInvariant(), @"\b2.?in.?1\b", "2in1"), @"[^\w.+]+", " ").Trim();

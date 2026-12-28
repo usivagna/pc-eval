@@ -51,6 +51,7 @@ public class ProcessorLogicTests
     [Theory]
     [InlineData("AMD Ryzen AI 7 445 w/ Radeon 840M", "AMD Ryzen AI 7 450 w/ Radeon 860M")]
     [InlineData("AMD RYZEN AI MAX PRO 480 w/ Radeon 8040S", "AMD RYZEN AI MAX PRO 385 w/ Radeon 8050S")]
+    [InlineData("AMD Ryzen AI 5 H 430 w/ Radeon 840M", "AMD Ryzen AI 5 340 w/ Radeon 840M")]
     [InlineData("Intel(R) Core(TM) 3 304", "Intel(R) Core(TM) 5 320")]
     public void Rate_ChipWithFewerCoresThanItsNameSuggests_IsSlower(string fewer, string more) =>
         Assert.True(ProcessorLogic.Rate(fewer)!.Multi < ProcessorLogic.Rate(more)!.Multi * 0.85);

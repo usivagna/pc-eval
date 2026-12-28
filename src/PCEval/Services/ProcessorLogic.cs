@@ -109,7 +109,7 @@ public static class ProcessorLogic
         new(@"ryzen ai max\+? (?:pro )?(?:39[25]|49\d)", 2940, 17600, 2025, 50),
         new(@"ryzen ai max (?:pro )?[34]80", 2820, 11200, 2025, 50), // six cores
         new(@"ryzen ai max",         2880, 15300, 2025, 50),
-        new(@"ryzen ai 5 (?:pro )?[34]30", 2530, 7800, 2025, 50), // two cores fewer
+        new(@"ryzen ai 5 (?:pro |h )*[34]30", 2530, 7800, 2025, 50), // two cores fewer
         new(@"ryzen ai [57] (?:pro |h )*p?4(?:35|40|45)\b", 2600, 10100, 2026, 50), // six cores
         new(RyzenAi + @"4\d\d",      2690, 11000, 2026, 50),
         new(RyzenAi + @"3\d\d",      2680, 11000, 2024, 50),

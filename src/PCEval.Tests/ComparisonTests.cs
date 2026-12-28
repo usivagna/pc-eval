@@ -111,9 +111,39 @@ public class ComparisonTests
         Assert.All(found, l => Assert.Contains(everyNameContains, l.DisplayName));
     }
 
-    [Fact]
-    public void Find_PutsNameMatchesBeforeOtherDetails() => // MacBook Pros match too: they have a Mini-LED screen
-        Assert.StartsWith("Mac mini", OemCatalogLogic.Find(Catalog, new LaptopSearch("mac mini"))[0].Model);
+    [Theory]
+    [InlineData("core 3", "Core 3 ")]     // not a MacBook with "32-core graphics" and 36 GB
+    [InlineData("core 5", "Core 5 ")]     // not 512 GB
+    [InlineData("ryzen 7", "Ryzen 7 ")]
+    [InlineData("ultra 7", "Ultra 7 ")]
+    [InlineData("mac mini", "Apple M")]   // not a MacBook with a Mini-LED screen
+    public void Find_PutsWhatPeopleTypedFirst(string words, string chip)
+    {
+        var top = OemCatalogLogic.Find(Catalog, new LaptopSearch(words)).Take(2).ToList();
+        Assert.Equal(2, top.Count);
+        Assert.All(top, l => Assert.Contains(chip, l.ChipModel));
+        if (words == "mac mini") Assert.All(top, l => Assert.StartsWith("Mac mini", l.Model));
+    }
+
+    [Theory]
+    [InlineData("gaming")]
+    [InlineData("oled")]
+    public void Find_KeepsTheChosenOrderWhileSearching(string word)
+    {
+        var prices = OemCatalogLogic.Find(Catalog, new LaptopSearch(word, Order: LaptopOrder.LowestPrice)).Select(l => l.PriceUsd).ToList();
+        Assert.NotEmpty(prices);
+        Assert.Equal(prices.Order(), prices);
+    }
+
+    [Theory]
+    [InlineData("15 inch", 15.0, 15.99)] // finds 15.3 and 15.6-inch screens
+    [InlineData("13.8", 13.8, 13.8)]
+    public void Find_BySize(string words, double from, double to)
+    {
+        var found = OemCatalogLogic.Find(Catalog, new LaptopSearch(words));
+        Assert.NotEmpty(found);
+        Assert.InRange(found[0].DisplaySizeInches, from, to);
+    }
 
     [Fact]
     public void Find_CombinesFilters_AndPutsTheBestFirst()

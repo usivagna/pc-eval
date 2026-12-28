@@ -38,6 +38,7 @@ public partial class OemCompareViewModel : ObservableObject
     private readonly IPcSnapshotService _pc;
     private IReadOnlyList<OemSystem> _laptops = [];
     private PcReport? _yours;
+    private bool _isChoosing;
 
     [ObservableProperty] private bool isLoading = true;
     [ObservableProperty] private string intro = "";
@@ -97,10 +98,19 @@ public partial class OemCompareViewModel : ObservableObject
 
     private async Task ChooseAsync(LaptopSlot slot)
     {
-        if (_laptops.Count == 0) return;
-        if (await new LaptopPickerPage(_laptops, slot.Laptop).ChooseAsync(Shell.Current.Navigation) is not { } laptop) return;
-        slot.Laptop = laptop;
-        Rebuild();
+        // Pressing Enter twice can reach the next field before the list is up. Two lists at once would get stuck.
+        if (_laptops.Count == 0 || _isChoosing) return;
+        _isChoosing = true;
+        try
+        {
+            if (await new LaptopPickerPage(_laptops, slot.Laptop).ChooseAsync(Shell.Current.Navigation) is not { } laptop) return;
+            slot.Laptop = laptop;
+            Rebuild();
+        }
+        finally
+        {
+            _isChoosing = false;
+        }
     }
 
     partial void OnIsSpecsOpenChanged(bool value) => RebuildSpecGroups();
@@ -163,7 +173,8 @@ public partial class OemCompareViewModel : ObservableObject
 
             var ranked = slots.Select((s, i) => (Value: s is null ? 0 : value(s), Index: i)).Where(t => t.Value > 0)
                 .OrderBy(t => rank == Ranking.LowerBetter ? t.Value : -t.Value).ToArray();
-            return ranked.Length >= 2 && ranked[0].Value != ranked[1].Value ? row with { WinnerIndex = ranked[0].Index } : row;
+            // Values that look the same once rounded count as a tie.
+            return ranked.Length >= 2 && format(ranked[0].Value) != format(ranked[1].Value) ? row with { WinnerIndex = ranked[0].Index } : row;
         }
 
         SpecRow Screen(string label, Func<OemSystem, string> text) => Row(label, s => s.HasScreen ? text(s) : DoesNotApply);
@@ -185,7 +196,9 @@ public partial class OemCompareViewModel : ObservableObject
                 Num("AI chip",                   s => Chip(s)?.NpuTops ?? 0, n => $"{n:0} TOPS",   Ranking.HigherBetter, s => s.IsMac ? "Yes, speed not stated" : "None"),
                 Num("Cores",                     s => s.ChipCores,           n => $"{n:0}",        Ranking.None),
                 Num("Top speed",                 s => s.ChipBoostGhz,        n => $"{n:0.0} GHz",  Ranking.None),
-                Row("What it runs",              s => s.IsMac ? "Mac apps" : ProcessorLogic.IsArm(s.ChipModel) ? "Most Windows apps" : "All Windows apps"),
+                Row("What it runs",              s => s.IsMac ? "Mac apps"
+                    : s.OperatingSystem.EndsWith("S mode") ? "Only Microsoft Store apps, until you switch off S mode"
+                    : ProcessorLogic.IsArm(s.ChipModel) ? "Most Windows apps" : "All Windows apps"),
             ]),
             new("Graphics",
             [
