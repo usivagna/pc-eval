@@ -6,40 +6,92 @@ using PCEval.Services;
 
 namespace PCEval.ViewModels;
 
+/// <summary>One line of the comparison table: a part, scored for the user's PC and each chosen laptop.</summary>
+public record ScoreRow(string Part, int? Yours, int? A, int? B, int? C);
+
+/// <summary>ViewModel for the "Compare laptops" page.</summary>
 public partial class OemCompareViewModel : ObservableObject
 {
     private readonly IOemCatalogService _catalog;
+    private readonly IPcSnapshotService _pc;
+    private PcReport? _yours;
 
     [ObservableProperty] private ObservableCollection<OemSystem> allSystems = new();
     [ObservableProperty] private OemSystem? slot1;
     [ObservableProperty] private OemSystem? slot2;
     [ObservableProperty] private OemSystem? slot3;
-    [ObservableProperty] private ObservableCollection<SpecGroup> specGroups = new();
     [ObservableProperty] private bool isLoading = true;
+    [ObservableProperty] private string yourName = "Your PC";
+    [ObservableProperty] private IReadOnlyList<ScoreRow> scoreRows = [];
+    [ObservableProperty] private IReadOnlyList<SpecGroup> specGroups = [];
 
-    public OemCompareViewModel(IOemCatalogService catalog)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SpecsChevron), nameof(SpecsReadAloud))]
+    private bool isSpecsOpen;
+
+    public string SpecsChevron => IsSpecsOpen ? "\uE70E" : "\uE70D";
+    public string SpecsReadAloud => $"All the specs side by side. {(IsSpecsOpen ? "Hide" : "Show")} details";
+
+    public OemCompareViewModel(IOemCatalogService catalog, IPcSnapshotService pc)
     {
         _catalog = catalog;
-        _ = InitializeAsync();
+        _pc = pc;
     }
 
-    private async Task InitializeAsync()
+    /// <summary>Runs each time the page is shown, so changes made on "Your PC" carry over.</summary>
+    [RelayCommand]
+    private async Task LoadAsync()
     {
-        var list = await _catalog.LoadAsync();
-        await MainThread.InvokeOnMainThreadAsync(() =>
+        try
         {
-            AllSystems.Clear();
+            _yours = (await _pc.GetAsync()).Score();
+            YourName = _yours.DeviceName;
+        }
+        catch
+        {
+            _yours = null; // the laptops can still be compared with each other
+        }
+
+        if (AllSystems.Count == 0)
+        {
+            var list = (await _catalog.LoadAsync()).OrderBy(s => s.PriceUsd).ToList();
             foreach (var s in list) AllSystems.Add(s);
-            Slot1 = list.Count > 0 ? list[0] : null;
-            Slot2 = list.Count > 1 ? list[1] : null;
-            Slot3 = list.Count > 2 ? list[2] : null;
-            IsLoading = false;
-        });
+            // Start with a cheap, a mid-priced and an expensive one, so people see the whole range.
+            Slot1 = list.FirstOrDefault();
+            Slot2 = list.ElementAtOrDefault(list.Count / 2);
+            Slot3 = list.LastOrDefault();
+        }
+        Rebuild();
+        IsLoading = false;
     }
 
-    partial void OnSlot1Changed(OemSystem? value) => RebuildSpecGroups();
-    partial void OnSlot2Changed(OemSystem? value) => RebuildSpecGroups();
-    partial void OnSlot3Changed(OemSystem? value) => RebuildSpecGroups();
+    partial void OnSlot1Changed(OemSystem? value) => Rebuild();
+    partial void OnSlot2Changed(OemSystem? value) => Rebuild();
+    partial void OnSlot3Changed(OemSystem? value) => Rebuild();
+    partial void OnIsSpecsOpenChanged(bool value) => RebuildSpecGroups();
+
+    private void Rebuild()
+    {
+        RebuildScores();
+        RebuildSpecGroups();
+    }
+
+    private void RebuildScores()
+    {
+        PcReport?[] reports = [_yours, .. new[] { Slot1, Slot2, Slot3 }.Select(s => s is null ? null : OemCatalogLogic.Score(s))];
+
+        ScoreRow Row(string part, Func<PcReport, int?> pick)
+        {
+            var scores = reports.Select(r => r is null ? null : pick(r)).ToArray();
+            return new ScoreRow(part, scores[0], scores[1], scores[2], scores[3]);
+        }
+
+        ScoreRows =
+        [
+            Row("Overall", r => r.Score),
+            .. Enum.GetValues<PartKind>().Select(kind => Row(PcScoreLogic.NameOf(kind).Name, r => r[kind].Score)),
+        ];
+    }
 
     /// <summary>
     /// How a numeric spec ranks: higher value is better (e.g. RAM, benchmarks)
@@ -48,12 +100,15 @@ public partial class OemCompareViewModel : ObservableObject
     /// </summary>
     private enum Ranking { None, HigherBetter, LowerBetter }
 
+    private const string NotStated = "Not stated";
+
     private void RebuildSpecGroups()
     {
+        // A long table, so it's only built once someone asks for it.
         var slots = new[] { Slot1, Slot2, Slot3 };
-        if (slots.All(s => s is null))
+        if (!IsSpecsOpen || slots.All(s => s is null))
         {
-            SpecGroups = new ObservableCollection<SpecGroup>();
+            SpecGroups = [];
             return;
         }
 
@@ -92,95 +147,68 @@ public partial class OemCompareViewModel : ObservableObject
             return new SpecRow(label, disp[0], disp[1], disp[2], winner);
         }
 
-        var groups = new List<SpecGroup>
-        {
-            new("Chip", "\uE950", new[]
-            {
-                Row("Processor",        s => s.ChipModel),
-                Num("Cores",            s => s.ChipCores,                 n => $"{n:0}",         Ranking.HigherBetter),
-                Num("Threads",          s => s.ChipThreads,               n => $"{n:0}",         Ranking.HigherBetter),
-                Num("Boost clock",      s => s.ChipBoostGhz,              n => $"{n:0.0} GHz",   Ranking.HigherBetter),
-                Num("Base clock",       s => s.ChipBaseGhz,               n => $"{n:0.0} GHz",   Ranking.HigherBetter),
-                Num("TDP",              s => s.ChipTdpWatts,              n => $"{n:0} W",       Ranking.LowerBetter),
-                Num("Cinebench R23",    s => s.CinebenchR23Multi,         n => n > 0 ? n.ToString("N0") : "—", Ranking.HigherBetter),
-            }),
-            new("Memory", "\uE88E", new[]
-            {
-                Num("Capacity",         s => s.MemoryGb,                  n => $"{n:0} GB",      Ranking.HigherBetter),
-                Row("Type",             s => s.MemoryType),
-                Num("Speed",            s => s.MemorySpeedMhz,            n => $"{n:N0} MT/s",   Ranking.HigherBetter),
-                Row("User-upgradable",  s => s.MemoryUpgradable ? "Yes" : "No"),
-            }),
-            new("Storage", "\uEDA2", new[]
-            {
-                Num("Capacity",         s => s.StorageGb,
-                                        n => n >= 1024 ? $"{n / 1024:0.#} TB" : $"{n:0} GB",     Ranking.HigherBetter),
-                Row("Interface",        s => s.StorageInterface),
-                Num("Read",             s => s.StorageReadMBps,           n => $"{n:N0} MB/s",   Ranking.HigherBetter),
-                Num("Write",            s => s.StorageWriteMBps,          n => $"{n:N0} MB/s",   Ranking.HigherBetter),
-            }),
-            new("Graphics", "\uE7F4", new[]
-            {
-                Row("GPU",              s => s.GpuModel),
-                Num("VRAM",             s => s.GpuVramGb,
-                                        n => n > 0 ? $"{n:0} GB" : "Shared",                     Ranking.HigherBetter),
-                Num("3DMark Time Spy",  s => s.Gpu3DMarkTimeSpy,
-                                        n => n > 0 ? n.ToString("N0") : "—",                    Ranking.HigherBetter),
-            }),
-            new("Display", "\uE7F4", new[]
-            {
-                Num("Size",             s => s.DisplaySizeInches,         n => $"{n:0.0}\"",     Ranking.None),
-                Row("Resolution",       s => s.DisplayResolution),
-                Row("Panel",            s => s.DisplayPanel),
-                Num("Refresh rate",     s => s.DisplayRefreshHz,          n => $"{n:0} Hz",      Ranking.HigherBetter),
-                Num("Brightness",       s => s.DisplayBrightnessNits,     n => $"{n:0} nits",    Ranking.HigherBetter),
-                Row("Color",            s => s.DisplayColorGamut),
-                Num("Pixel density",    s => s.DisplayPpi,                n => $"{n:0} ppi",     Ranking.HigherBetter),
-            }),
-            new("Battery", "\uEBA6", new[]
-            {
-                Num("Capacity",         s => s.BatteryWh,                 n => $"{n:0} Wh",      Ranking.HigherBetter),
-                Num("Claimed runtime",  s => s.BatteryClaimedHours,       n => $"up to {n:0} hr",Ranking.HigherBetter),
-            }),
-            new("Ports & wireless", "\uE839", new[]
-            {
-                Num("USB-A",            s => s.UsbA,                      n => $"{n:0}",         Ranking.HigherBetter),
-                Num("USB-C",            s => s.UsbC,                      n => $"{n:0}",         Ranking.HigherBetter),
-                Num("Thunderbolt",      s => s.Thunderbolt,
-                                        n => n > 0 ? $"{n:0} × TB" : "None",                     Ranking.HigherBetter),
-                Row("HDMI",             s => s.Hdmi ? "Yes" : "No"),
-                Row("SD reader",        s => s.SdReader ? "Yes" : "No"),
-                Row("Wi-Fi",            s => s.WifiVersion),
-                Row("Bluetooth",        s => s.BluetoothVersion),
-            }),
-            new("Camera & audio", "\uE722", new[]
-            {
-                Row("Webcam",           s => s.Webcam),
-                Row("Windows Hello (IR)", s => s.WindowsHelloIr ? "Yes" : "No"),
-                Num("Speakers",         s => s.Speakers,                  n => $"{n:0}",         Ranking.HigherBetter),
-                Num("Microphones",      s => s.Mics,                      n => $"{n:0}",         Ranking.HigherBetter),
-            }),
-            new("Physical", "\uE7C1", new[]
-            {
-                Num("Weight",           s => s.WeightKg,
-                                        n => $"{n:0.00} kg ({n * 2.205:0.0} lb)",                 Ranking.LowerBetter),
-                Row("Dimensions",       s => s.Dimensions),
-                Row("Form factor",      s => s.FormFactor),
-            }),
-            new("Price & OS", "\uE8C7", new[]
-            {
-                Num("Starting price",   s => (double)s.StartingPriceUsd,  n => $"${n:N0}",       Ranking.LowerBetter),
-                Row("Operating system", s => s.OperatingSystem),
-            }),
-        };
+        // Speeds come from the tables behind the scores, so the two can't disagree.
+        static ProcessorSpeed? Chip(OemSystem s) => ProcessorLogic.Rate(s.ChipModel);
+        static string Points(double n) => n > 0 ? $"{n:N0} points" : NotStated;
 
-        SpecGroups = new ObservableCollection<SpecGroup>(groups);
+        SpecGroups =
+        [
+            new("Processor",
+            [
+                Row("Model",                     s => ProcessorLogic.CleanName(s.ChipModel)),
+                Num("Everyday speed",            s => Chip(s)?.Single ?? 0,  Points,               Ranking.HigherBetter),
+                Num("Heavy work",                s => Chip(s)?.Multi ?? 0,   Points,               Ranking.HigherBetter),
+                Num("AI chip",                   s => Chip(s)?.NpuTops ?? 0, n => n > 0 ? $"{n:0} TOPS" : "None", Ranking.HigherBetter),
+                Num("Cores",                     s => s.ChipCores,           n => $"{n:0}",        Ranking.None),
+                Num("Top speed",                 s => s.ChipBoostGhz,        n => $"{n:0.0} GHz",  Ranking.None),
+            ]),
+            new("Graphics",
+            [
+                Row("Model",                     s => GraphicsLogic.Clean(s.GpuModel)),
+                Num("Speed",                     s => GraphicsLogic.Rate(new GpuInfo(s.GpuModel, null), s.ChipModel) ?? 0, Points, Ranking.HigherBetter),
+                Num("Own memory",                s => s.GpuVramGb,           n => n > 0 ? $"{n:0} GB" : "Shared", Ranking.HigherBetter),
+            ]),
+            new("Memory and storage",
+            [
+                Num("Memory",                    s => s.MemoryGb,            n => $"{n:0} GB",     Ranking.HigherBetter),
+                Row("Memory type",               s => s.MemoryType),
+                Row("Can you add more memory?",  s => s.MemoryUpgradable ? "Yes" : "No"),
+                Num("Storage",                   s => s.StorageGb,           n => PcScoreLogic.StorageSize(n), Ranking.HigherBetter),
+            ]),
+            new("Display",
+            [
+                Num("Size",                      s => s.DisplaySizeInches,   n => $"{n:0.0} in",   Ranking.None),
+                Row("Resolution",                s => s.DisplayResolution),
+                Num("Sharpness",                 s => OemCatalogLogic.Ppi(s) ?? 0, n => $"{n:0} dots per inch", Ranking.HigherBetter),
+                Num("Smoothness",                s => s.DisplayRefreshHz,    n => $"{n:0} Hz",     Ranking.HigherBetter),
+                Num("Everyday brightness",       s => s.DisplayBrightnessNits, n => n > 0 ? $"{n:N0} nits" : NotStated, Ranking.HigherBetter),
+                Row("Color range",               s => s.DisplayColorGamut),
+                Row("HDR",                       s => s.DisplayHdr ? "Yes" : "No"),
+                Row("Kind of screen",            s => s.DisplayPanel),
+                Row("Touchscreen",               s => s.Touchscreen ? "Yes" : "No"),
+            ]),
+            new("Battery",
+            [
+                Num("Battery size",              s => s.BatteryWh,           n => $"{n:0} Wh",     Ranking.HigherBetter),
+                Num("Battery life (maker's claim)", s => s.BatteryClaimedHours, n => n > 0 ? $"Up to {n:0} hours" : NotStated, Ranking.HigherBetter),
+            ]),
+            new("Everything else",
+            [
+                Row("Ports",                     s => s.Ports),
+                Row("Webcam",                    s => s.Webcam),
+                Row("Sign in with your face",    s => s.FaceSignIn ? "Yes" : "No"),
+                Num("Weight",                    s => s.WeightKg,            n => $"{n:0.00} kg ({n * 2.205:0.0} lb)", Ranking.LowerBetter),
+                Row("Dimensions",                s => s.Dimensions),
+                Row("Kind",                      s => s.Kind),
+                Row("Windows version",           s => s.WindowsEdition),
+            ]),
+        ];
     }
-
+    [RelayCommand] private void ToggleSpecs() => IsSpecsOpen = !IsSpecsOpen;
     [RelayCommand] private Task OpenSlot1Async() => OpenAsync(Slot1);
     [RelayCommand] private Task OpenSlot2Async() => OpenAsync(Slot2);
     [RelayCommand] private Task OpenSlot3Async() => OpenAsync(Slot3);
 
     private static Task OpenAsync(OemSystem? s) =>
-        s is { PcPartPickerUrl: { Length: > 0 } url } ? Launcher.OpenAsync(url) : Task.CompletedTask;
+        s is { ShopUrl: { Length: > 0 } url } ? Launcher.OpenAsync(url) : Task.CompletedTask;
 }

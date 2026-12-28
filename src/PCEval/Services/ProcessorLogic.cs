@@ -1,502 +1,252 @@
+using System.Text.RegularExpressions;
 using PCEval.Models;
 
 namespace PCEval.Services;
 
 /// <summary>
-/// Performance tier database and processor scorecard logic.
-/// Ported from processor_info.py.
+/// Works out how fast a processor is from the name Windows reports.
+/// Chips are listed by family and generation rather than one by one, so nearly
+/// every PC from the last ten years gets a real answer.
 /// </summary>
 public static class ProcessorLogic
 {
-    // ── Apple M-series reference (M3 Pro = 100 baseline) ──────────────────
-    public static readonly Dictionary<string, int> M3ProReference = new()
-    {
-        ["single_core"]  = 100,
-        ["multi_core"]   = 100,
-        ["efficiency"]   = 100,
-        ["sustained"]    = 100,
-        ["igpu"]         = 100,
-        ["real_world"]   = 100,
-        ["platform"]     = 100,
-    };
+    /// <summary>
+    /// One processor family. Speeds are rounded Geekbench 6 averages for the mid-range chip
+    /// (Core i5, Core Ultra 5, Ryzen 5). A "tier" group in the pattern scales them for 3, 7 and 9.
+    /// Last fitted in December 2026 to the averages that Notebookcheck and EveryMac publish.
+    /// </summary>
+    private record Family(string Pattern, int Single, int Multi, int? Year, int NpuTops = 0, bool IsEstimate = false);
 
-    public static readonly PerformanceTier UnknownTier = new()
-    {
-        TierId  = "unknown",
-        Label   = "Unknown / Unrecognised CPU",
-        Vendor  = "Unknown",
-        Arch    = "Unknown",
-        MatchPatterns = [],
-    };
+    private const string Ultra  = @"ultra x?(?<tier>[3579]) ";
+    private const string Core   = @"i(?<tier>[3579])[- ]";
+    private const string Ryzen  = @"ryzen (?<tier>[3579]) (?:pro )?";
+    private const string RyzenAi = @"ryzen ai (?<tier>[3579]) (?:pro |hx )*";
 
-    // ── Performance tier database ─────────────────────────────────────────
-    public static readonly List<PerformanceTier> PerformanceTiers =
+    // Checked top to bottom; the first match wins, so specific patterns come before general ones.
+    private static readonly Family[] Families =
     [
-        // Apple Silicon
-        new() { TierId="apple_m4_ultra", Label="Apple M4 Ultra",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m4 ultra"],
-            SingleCore=115, MultiCore=200, Efficiency=110, Sustained=110,
-            Igpu=190, RealWorld=130, Platform=95, TypicalTdp=60, ActiveCooling=false,
-            Strengths=["Extreme multi-core throughput","Best-in-class efficiency","Unified memory"],
-            Weaknesses=["Mac-only ecosystem","Limited x86 app compatibility"] },
+        // ── Intel Core Ultra (the first digit is the series) ──────────────
+        new(Ultra + @"1\d\dh",    2280, 11100, 2023, 11),
+        new(Ultra + @"1\d\du",    2130,  8700, 2023, 11),
+        new(@"ultra 5 2\d\dv",    2590, 10100, 2024, 40),
+        new(Ultra + @"2\d\dv",    2600,  9200, 2024, 47),
+        new(Ultra + @"2\d\du",    2390,  9200, 2025, 12),
+        new(Ultra + @"2\d\dhx",   2850, 14400, 2025, 13),
+        new(Ultra + @"2\d\dh",    2720, 12900, 2025, 13),
+        new(Ultra + @"2\d\d",     2990, 17300, 2024, 13),
+        new(@"ultra 5 3[23]2",    2520,  8100, 2026, 46), // two cores fewer
+        new(Ultra + @"3\d\dh",    2750, 13500, 2026, 50),
+        new(Ultra + @"3\d\d",     2580,  9500, 2026, 48),
+        new(Ultra + @"[4-9]\d\d", 2780, 12000, null, IsEstimate: true),
+        new(@"arc g3",            2630, 13400, 2026, 46), // handhelds
 
-        new() { TierId="apple_m4_max", Label="Apple M4 Max",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m4 max"],
-            SingleCore=112, MultiCore=160, Efficiency=108, Sustained=108,
-            Igpu=160, RealWorld=120, Platform=95, TypicalTdp=45, ActiveCooling=false,
-            Strengths=["Excellent multi-core","Very efficient","Unified memory"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── Intel Core without "Ultra" (2024 on) and the low-power N chips ─
+        new(@"core [357] 3\d\d",                   2560,  7700, 2026, 16),
+        new(@"core (?<tier>[3579]) [12]\d\dh",     2460,  9900, 2025),
+        new(@"core (?<tier>[3579]) [12]\d\du",     2430,  7900, 2024),
+        new(@"\bn30\d\b",                          1290,  4600, 2023),
+        new(@"\bn35\d\b",                          1340,  4800, 2025),
+        new(@"\bn(?:150|250)\b",                   1240,  2900, 2025),
+        new(@"\bn(?:50|95|97|100|200)\b",          1200,  3000, 2023),
+        new(@"\bu300\b",                           2040,  4400, 2023),
 
-        new() { TierId="apple_m4_pro", Label="Apple M4 Pro",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m4 pro"],
-            SingleCore=110, MultiCore=130, Efficiency=106, Sustained=106,
-            Igpu=130, RealWorld=115, Platform=95, TypicalTdp=30, ActiveCooling=false,
-            Strengths=["Fast single-core","Great efficiency","Unified memory"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── Intel Core i3 to i9 (the first one or two digits are the generation) ─
+        new(Core + @"14\d{3}hx",       2620, 13200, 2024),
+        new(Core + @"14\d{3}k",        2860, 16300, 2023),
+        new(Core + @"14\d{3}",         2560, 11700, 2024),
+        new(Core + @"13\d{3}hx",       2470, 12300, 2023),
+        new(Core + @"13\d{3}h",        2420, 10200, 2023),
+        new(Core + @"13\d\dp",         2400,  9300, 2023),
+        new(Core + @"13\d\du",         2360,  7800, 2023),
+        new(Core + @"13\d{3}k",        2790, 15800, 2022),
+        new(Core + @"13\d{3}",         2520, 11700, 2023),
+        new(Core + @"12\d{3}hx",       2340, 10400, 2022),
+        new(Core + @"12\d{3}h",        2260,  9700, 2022),
+        new(Core + @"12\d\dp",         2240,  8700, 2022),
+        new(Core + @"12\d\du",         2120,  6900, 2022),
+        new(Core + @"12\d{3}k",        2550, 13100, 2021),
+        new(Core + @"12\d{3}",         2370, 10200, 2022),
+        new(Core + @"(?:113\d\dh|11\d\dg\d)", 1870, 5500, 2020),
+        new(Core + @"11\d{3}h",        2050,  7500, 2021),
+        new(Core + @"11\d{3}",         2130,  8400, 2021),
+        new(Core + @"10\d{3}h",        1580,  5600, 2020),
+        new(Core + @"10\d\dn?g\d",     1440,  4200, 2019),
+        new(Core + @"10\d{3}[uy]",     1400,  3800, 2019),
+        new(Core + @"10\d{3}",         1630,  7000, 2020),
+        new(Core + @"9\d{3}h",         1460,  5000, 2019),
+        new(Core + @"9\d{3}",          1540,  5900, 2018),
+        new(Core + @"8\d{3}h",         1410,  4700, 2018),
+        new(Core + @"8\d{3}[uyg]",     1280,  3900, 2017),
+        new(Core + @"8\d{3}",          1530,  5800, 2017),
+        new(Core + @"7\d{3}h",         1230,  3500, 2017),
+        new(Core + @"7(?:\d{3}[uy]|y)", 1040, 2000, 2016),
+        new(Core + @"7\d{3}",          1350,  4000, 2017),
+        new(Core + @"6\d{3}h",         1080,  3000, 2015),
+        new(Core + @"6\d{3}[uy]",       960,  1850, 2015),
+        new(Core + @"6\d{3}",          1150,  3500, 2015),
+        new(Core + @"5\d{3}",           820,  1500, 2015),
+        new(Core + @"4\d{3}[uymh]",      850,  1900, 2013),
+        new(Core + @"4\d{3}",          1200,  3800, 2013),
+        new(Core + @"[23]\d{3}[uymq]",   620,  1500, 2012),
+        new(Core + @"[23]\d{3}",        950,  3000, 2012),
 
-        new() { TierId="apple_m4", Label="Apple M4",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["apple m4"],
-            SingleCore=108, MultiCore=110, Efficiency=104, Sustained=104,
-            Igpu=115, RealWorld=110, Platform=95, TypicalTdp=15, ActiveCooling=false,
-            Strengths=["Excellent efficiency","Fast single-core"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── Intel budget and older chips ──────────────────────────────────
+        new(@"\b[nj]45\d\d\b|\bn6211\b",           490,   850, 2021),
+        new(@"\b[nj](?:5095a?|51\d\d|6\d{3})\b",   640,  1700, 2021),
+        new(@"\b[nj][2-5]\d{3}\b|\batom\b",        400,   850, 2018),
+        new(@"core m\b|\bm[357]-\d",               880,  1650, 2016),
+        new(@"\bi[35]-l1\dg\d",                    680,  1100, 2020),
+        new(@"pentium (?:gold )?85",              2000,  4700, 2022),
+        new(@"pentium gold 75",                   1550,  3100, 2020),
+        new(@"celeron 73",                         640,  1600, 2022),
+        new(@"pentium gold g7|celeron g69",       1650,  3000, 2022),
+        new(@"(?:pentium|celeron)(?: gold)? g\d", 1000,  2000, null, IsEstimate: true),
+        new(@"pentium|celeron",                    550,  1000, null, IsEstimate: true),
+        new(@"core ?2 (?:duo|quad)",               350,   700, 2008),
 
-        new() { TierId="apple_m3_ultra", Label="Apple M3 Ultra",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m3 ultra"],
-            SingleCore=103, MultiCore=185, Efficiency=105, Sustained=105,
-            Igpu=180, RealWorld=125, Platform=95, TypicalTdp=60, ActiveCooling=false,
-            Strengths=["Extreme multi-core throughput","Best-in-class efficiency"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── AMD Ryzen AI ──────────────────────────────────────────────────
+        new(@"ryzen ai max\+? (?:pro )?(?:39[25]|49\d)", 2940, 17600, 2025, 50),
+        new(@"ryzen ai max",         2880, 15300, 2025, 50),
+        new(@"ryzen ai 5 (?:pro )?[34]30", 2530, 7800, 2025, 50), // two cores fewer
+        new(RyzenAi + @"4\d\d",      2690, 11000, 2026, 50),
+        new(RyzenAi + @"3\d\d",      2680, 11000, 2024, 50),
+        new(RyzenAi + @"[5-9]\d\d",  2850, 12000, null, IsEstimate: true),
+        new(@"ryzen ai z2",          2790, 12600, 2025, 50),
 
-        new() { TierId="apple_m3_max", Label="Apple M3 Max",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m3 max"],
-            SingleCore=102, MultiCore=155, Efficiency=103, Sustained=103,
-            Igpu=155, RealWorld=118, Platform=95, TypicalTdp=45, ActiveCooling=false,
-            Strengths=["Excellent multi-core","Unified memory bandwidth"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── AMD Ryzen laptop and handheld chips ───────────────────────────
+        new(Ryzen + @"4[34]9\b",             2710, 11500, 2026), // sold without the NPU
+        new(@"ryzen (?:(?<tier>[3579]) h 2\d\d|(?<tier>[3579]) (?:pro )?2(?:0\d|1\d|2[0-5]|49|53))\b", 2440, 9000, 2025), // no NPU
+        new(Ryzen + @"2\d\d\b",              2470,  9600, 2025, 16),
+        new(Ryzen + @"1\d\d\b",              1960,  6900, 2025),
+        new(@"ryzen [35] (?:pro )?[1-4]0\b", 1380,  4300, 2025),
+        new(Ryzen + @"9\d{3}hx",             2950, 14400, 2025),
+        new(Ryzen + @"8\d{3}hx",             2600, 11900, 2025),
+        new(Ryzen + @"(?:8[45]40u|8745h)",   2400,  9000, 2024),
+        new(Ryzen + @"8\d4\d[uh]",           2460,  9900, 2024, 16),
+        new(Ryzen + @"7\d45hx",              2660, 12200, 2023),
+        new(Ryzen + @"7[689]4\d[uhs]",       2460, 10000, 2023, 10),
+        new(Ryzen + @"7\d4\d[uh]",           2380,  8400, 2023),
+        new(Ryzen + @"7\d3\d[uh]",           1890,  7000, 2023),
+        new(@"ryzen [35] (?:pro )?7\d2\d[uc]", 1340, 4200, 2022),
+        new(Ryzen + @"6\d{3}[uhz]",          1940,  7900, 2022),
+        new(Ryzen + @"5[357]00u",            1490,  4900, 2021),
+        new(Ryzen + @"5\d{3}[uh]",           1830,  6900, 2021),
+        new(Ryzen + @"4\d{3}[uh]",           1500,  5900, 2020),
+        new(Ryzen + @"microsoft surface",    1480,  5600, 2021),
+        new(Ryzen + @"3\d{3}[uh]",           1080,  3100, 2019),
+        new(Ryzen + @"2\d{3}[uh]",           1000,  2700, 2018),
+        new(@"ryzen z1 extreme",             2530, 11300, 2023),
+        new(@"ryzen z1",                     2330,  8800, 2023),
+        new(@"ryzen z2 extreme",             2780, 12100, 2025),
+        new(@"ryzen z2 a\b",                 1330,  4000, 2025),
+        new(@"ryzen z2 go",                  1640,  5700, 2025),
+        new(@"ryzen z2",                     2450, 10800, 2025),
 
-        new() { TierId="apple_m3_pro", Label="Apple M3 Pro",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m3 pro"],
-            SingleCore=100, MultiCore=100, Efficiency=100, Sustained=100,
-            Igpu=100, RealWorld=100, Platform=95, TypicalTdp=30, ActiveCooling=false,
-            Strengths=["Balanced performance and efficiency","Unified memory"],
-            Weaknesses=["Mac-only ecosystem","Limited app virtualization"] },
+        // ── AMD desktop and older chips ───────────────────────────────────
+        new(Ryzen + @"9\d{3}",       3220, 15200, 2024),
+        new(Ryzen + @"8[67]00g",     2570, 10800, 2024, 16),
+        new(Ryzen + @"8\d{3}",       2600,  9900, 2024),
+        new(Ryzen + @"7\d{3}",       2780, 13200, 2022),
+        new(Ryzen + @"5\d{3}",       2040,  8500, 2020),
+        new(Ryzen + @"[23][24]00g",  1220,  3900, 2019),
+        new(Ryzen + @"[34]\d{3}",    1690,  7800, 2019),
+        new(Ryzen + @"2\d{3}",       1220,  5400, 2018),
+        new(Ryzen + @"1\d{3}",       1140,  4900, 2017),
+        new(@"threadripper (?:pro )?[12]\d{3}", 1250, 11000, 2017),
+        new(@"threadripper (?:pro )?3\d{3}",    1700, 17000, 2020),
+        new(@"threadripper (?:pro )?5\d{3}",    2100, 21000, 2022),
+        new(@"threadripper",         2750, 26000, null, IsEstimate: true),
+        new(@"athlon (?:pro )?(?:silver|gold)", 1090, 2050, 2020),
+        new(@"athlon",                800,  1700, null, IsEstimate: true),
+        new(@"\bamd 30[12]\d",        740,  1300, 2020),
+        new(@"\ba(?:4|6|8|9|10|12)-\d", 490,  700, 2016),
+        new(@"\bfx-\d",               600,  2200, 2012),
 
-        new() { TierId="apple_m3", Label="Apple M3",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["apple m3"],
-            SingleCore=98, MultiCore=85, Efficiency=98, Sustained=97,
-            Igpu=88, RealWorld=93, Platform=95, TypicalTdp=15, ActiveCooling=false,
-            Strengths=["Great efficiency","Fast single-core for the TDP"],
-            Weaknesses=["Mac-only ecosystem"] },
+        // ── ARM chips: Qualcomm, Microsoft SQ and NVIDIA ──────────────────
+        new(@"snapdragon.*(?:x2e\D?(?:8[89]|9\d)|x2 elite extreme)", 3930, 21400, 2026, 80), // 18 cores
+        new(@"snapdragon.*(?:x2e|x2 elite)",      3700, 15900, 2026, 80),
+        new(@"snapdragon.*x2p\D?4",               3230, 12000, 2026, 80),
+        new(@"snapdragon.*(?:x2p|x2 plus)",       3070, 13600, 2026, 80),
+        new(@"snapdragon.*x1e\D?8",               2820, 14400, 2024, 45),
+        new(@"snapdragon.*(?:x1e|x elite)",       2550, 14200, 2024, 45),
+        new(@"snapdragon.*x1p\D?4",               2400, 11400, 2024, 45),
+        new(@"snapdragon.*(?:x1p|x plus)",        2440, 13200, 2024, 45),
+        new(@"snapdragon x2\b",                   3100, 11500, 2026, 80),
+        new(@"snapdragon x[3-9]",                 3900, 16000, null, IsEstimate: true),
+        new(@"snapdragon x\b",                    2130, 10600, 2025, 45),
+        new(@"microsoft sq3|8cx gen 3",           1550,  6100, 2022, 15),
+        new(@"microsoft sq[12]|8cx",               960,  3400, 2020),
+        new(@"microsoft sq|snapdragon",            650,  1800, null, IsEstimate: true),
+        new(@"rtx spark|nvidia n1",               3050, 19500, 2026, 52),
 
-        new() { TierId="apple_m2_ultra", Label="Apple M2 Ultra",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m2 ultra"],
-            SingleCore=96, MultiCore=175, Efficiency=96, Sustained=96,
-            Igpu=165, RealWorld=118, Platform=95, TypicalTdp=60, ActiveCooling=false,
-            Strengths=["Massive multi-core throughput"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m2_max", Label="Apple M2 Max",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m2 max"],
-            SingleCore=95, MultiCore=145, Efficiency=95, Sustained=95,
-            Igpu=145, RealWorld=112, Platform=95, TypicalTdp=40, ActiveCooling=false,
-            Strengths=["Strong multi-core","Excellent efficiency"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m2_pro", Label="Apple M2 Pro",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m2 pro"],
-            SingleCore=93, MultiCore=90, Efficiency=93, Sustained=92,
-            Igpu=90, RealWorld=90, Platform=95, TypicalTdp=30, ActiveCooling=false,
-            Strengths=["Good balance of performance and efficiency"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m2", Label="Apple M2",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["apple m2"],
-            SingleCore=90, MultiCore=78, Efficiency=91, Sustained=90,
-            Igpu=82, RealWorld=86, Platform=95, TypicalTdp=15, ActiveCooling=false,
-            Strengths=["Great efficiency for everyday tasks"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m1_ultra", Label="Apple M1 Ultra",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m1 ultra"],
-            SingleCore=87, MultiCore=160, Efficiency=88, Sustained=88,
-            Igpu=150, RealWorld=110, Platform=95, TypicalTdp=60, ActiveCooling=false,
-            Strengths=["Outstanding multi-core efficiency"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m1_pro", Label="Apple M1 Pro",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["m1 pro"],
-            SingleCore=86, MultiCore=82, Efficiency=87, Sustained=86,
-            Igpu=80, RealWorld=82, Platform=95, TypicalTdp=30, ActiveCooling=false,
-            Strengths=["Pioneer of Apple's high-efficiency pro chips"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        new() { TierId="apple_m1", Label="Apple M1",
-            Vendor="Apple", Arch="ARM", MatchPatterns=["apple m1"],
-            SingleCore=84, MultiCore=72, Efficiency=85, Sustained=84,
-            Igpu=72, RealWorld=78, Platform=95, TypicalTdp=15, ActiveCooling=false,
-            Strengths=["Excellent efficiency, strong single-core"],
-            Weaknesses=["Mac-only ecosystem"] },
-
-        // Intel Core Ultra (Arrow Lake)
-        new() { TierId="intel_core_ultra_9_285", Label="Intel Core Ultra 9 285",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["ultra 9 285","core ultra 9 285"],
-            SingleCore=105, MultiCore=125, Efficiency=62, Sustained=68,
-            Igpu=52, RealWorld=95, Platform=88, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Very fast single-core","Strong multi-core","Full x86 app ecosystem"],
-            Weaknesses=["High TDP","Thermal throttling under sustained load","Weaker iGPU vs M-series"] },
-
-        new() { TierId="intel_core_ultra_7_265", Label="Intel Core Ultra 7 265",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["ultra 7 265","core ultra 7 265"],
-            SingleCore=102, MultiCore=115, Efficiency=60, Sustained=65,
-            Igpu=50, RealWorld=92, Platform=88, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Strong single-core","Full x86 ecosystem"],
-            Weaknesses=["Power hungry","Thermal management critical"] },
-
-        new() { TierId="intel_core_ultra_5_245", Label="Intel Core Ultra 5 245",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["ultra 5 245","core ultra 5 245"],
-            SingleCore=98, MultiCore=98, Efficiency=58, Sustained=62,
-            Igpu=48, RealWorld=88, Platform=88, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Competitive single-core","x86 compatibility"],
-            Weaknesses=["Efficiency gap vs M-series"] },
-
-        new() { TierId="intel_core_ultra_h", Label="Intel Core Ultra (H-series, 14th-gen)",
-            Vendor="Intel", Arch="x86_64",
-            MatchPatterns=["ultra 9 185h","ultra 7 165h","ultra 7 155h","ultra 5 125h","ultra 5 135h"],
-            SingleCore=97, MultiCore=108, Efficiency=55, Sustained=60,
-            Igpu=45, RealWorld=88, Platform=88, TypicalTdp=45, ActiveCooling=true,
-            Strengths=["Good multi-core burst","x86 app ecosystem","NPU for AI tasks"],
-            Weaknesses=["Significant efficiency gap vs M-series","Throttles under sustained load"] },
-
-        new() { TierId="intel_core_i9_13", Label="Intel Core i9 13th-gen",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["i9-13","i9 13"],
-            SingleCore=99, MultiCore=118, Efficiency=45, Sustained=55,
-            Igpu=35, RealWorld=90, Platform=88, TypicalTdp=125, ActiveCooling=true,
-            Strengths=["Fast burst performance","Widest app compatibility"],
-            Weaknesses=["Very high TDP","Poor efficiency","Weak integrated graphics"] },
-
-        new() { TierId="intel_core_i7_13", Label="Intel Core i7 13th-gen",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["i7-13","i7 13"],
-            SingleCore=95, MultiCore=105, Efficiency=48, Sustained=55,
-            Igpu=33, RealWorld=86, Platform=88, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Strong burst, wide ecosystem"],
-            Weaknesses=["Efficiency lags behind M-series significantly"] },
-
-        new() { TierId="intel_core_i5_13", Label="Intel Core i5 13th-gen",
-            Vendor="Intel", Arch="x86_64", MatchPatterns=["i5-13","i5 13"],
-            SingleCore=90, MultiCore=90, Efficiency=50, Sustained=52,
-            Igpu=32, RealWorld=80, Platform=88, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Solid everyday performance","x86 compatibility"],
-            Weaknesses=["Weaker multi-core vs M-series Pro","Efficiency gap"] },
-
-        // AMD Ryzen
-        new() { TierId="amd_ryzen_9_9000", Label="AMD Ryzen 9 9000-series (Zen 5)",
-            Vendor="AMD", Arch="x86_64",
-            MatchPatterns=["ryzen 9 9","ryzen 9 9900","ryzen 9 9950","ryzen 9 9700"],
-            SingleCore=108, MultiCore=130, Efficiency=68, Sustained=72,
-            Igpu=55, RealWorld=98, Platform=85, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Top-tier single-core","Best x86 multi-core","Improved efficiency"],
-            Weaknesses=["Still trails M-series on efficiency per watt","Discrete GPU needed for graphics"] },
-
-        new() { TierId="amd_ryzen_9_7000", Label="AMD Ryzen 9 7000-series (Zen 4)",
-            Vendor="AMD", Arch="x86_64",
-            MatchPatterns=["ryzen 9 7","ryzen 9 7900","ryzen 9 7950","ryzen 9 7700"],
-            SingleCore=103, MultiCore=122, Efficiency=62, Sustained=68,
-            Igpu=48, RealWorld=94, Platform=85, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Competitive single-core","Strong multi-core","x86 ecosystem"],
-            Weaknesses=["Power-hungry under load","Weak integrated graphics"] },
-
-        new() { TierId="amd_ryzen_7_9700x", Label="AMD Ryzen 7 9700X (Zen 5)",
-            Vendor="AMD", Arch="x86_64", MatchPatterns=["ryzen 7 9700","ryzen 7 9800"],
-            SingleCore=106, MultiCore=112, Efficiency=70, Sustained=72,
-            Igpu=50, RealWorld=95, Platform=85, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Excellent single-core speed","Good efficiency for x86"],
-            Weaknesses=["Discrete GPU required for serious graphics"] },
-
-        new() { TierId="amd_ryzen_7_7700x", Label="AMD Ryzen 7 7000-series (Zen 4)",
-            Vendor="AMD", Arch="x86_64", MatchPatterns=["ryzen 7 7700","ryzen 7 7800"],
-            SingleCore=100, MultiCore=105, Efficiency=60, Sustained=65,
-            Igpu=45, RealWorld=89, Platform=85, TypicalTdp=65, ActiveCooling=true,
-            Strengths=["Strong everyday performance","x86 compatibility"],
-            Weaknesses=["Efficiency gap vs M-series"] },
-
-        new() { TierId="amd_ryzen_ai_hx", Label="AMD Ryzen AI HX (Strix Point / Hawk Point)",
-            Vendor="AMD", Arch="x86_64",
-            MatchPatterns=["ryzen ai 9 hx","ryzen ai 7 hx","ryzen ai 5 hx",
-                           "ryzen ai 9 365","ryzen ai 9 370","ryzen ai 7 350"],
-            SingleCore=100, MultiCore=110, Efficiency=72, Sustained=70,
-            Igpu=78, RealWorld=92, Platform=85, TypicalTdp=28, ActiveCooling=true,
-            Strengths=["Best x86 integrated graphics","Good NPU for AI workloads","Improved efficiency"],
-            Weaknesses=["Sustained performance still lags M-series Pro"] },
-
-        new() { TierId="amd_ryzen_hx", Label="AMD Ryzen HX (laptop, Zen 4/5)",
-            Vendor="AMD", Arch="x86_64",
-            MatchPatterns=["ryzen 9 hx","ryzen 7 hx","hx 370","hx 3d",
-                           "ryzen 9 7945hx","ryzen 9 7940hx"],
-            SingleCore=99, MultiCore=115, Efficiency=58, Sustained=62,
-            Igpu=42, RealWorld=90, Platform=85, TypicalTdp=55, ActiveCooling=true,
-            Strengths=["Strong laptop multi-core burst"],
-            Weaknesses=["Thermal throttling under prolonged load","Efficiency gap"] },
-
-        // Qualcomm Snapdragon X
-        new() { TierId="qualcomm_x_elite", Label="Qualcomm Snapdragon X Elite",
-            Vendor="Qualcomm", Arch="ARM",
-            MatchPatterns=["snapdragon x elite","x1e","x elite"],
-            SingleCore=95, MultiCore=100, Efficiency=88, Sustained=85,
-            Igpu=75, RealWorld=82, Platform=70, TypicalTdp=23, ActiveCooling=true,
-            Strengths=["Very efficient","Good integrated GPU","Strong NPU"],
-            Weaknesses=["x86 app emulation overhead","Ecosystem maturity still growing"] },
-
-        new() { TierId="qualcomm_x_plus", Label="Qualcomm Snapdragon X Plus",
-            Vendor="Qualcomm", Arch="ARM",
-            MatchPatterns=["snapdragon x plus","x1p","x plus"],
-            SingleCore=92, MultiCore=85, Efficiency=86, Sustained=82,
-            Igpu=68, RealWorld=78, Platform=70, TypicalTdp=23, ActiveCooling=true,
-            Strengths=["Efficient ARM performance","Good battery life"],
-            Weaknesses=["x86 app compatibility gaps","Smaller ecosystem than x86"] },
+        // ── Apple, for the Mac comparison ─────────────────────────────────
+        new(@"apple m6 10-core",       4560, 18700, 2026),
+        new(@"apple m6\b",             4600, 20800, 2026),
+        new(@"apple m5 ultra 30-core", 4290, 36400, 2026),
+        new(@"apple m5 ultra",         4320, 38400, 2026),
+        new(@"apple m5 max",           4300, 29200, 2026),
+        new(@"apple m5 pro 15-core",   4220, 25800, 2026),
+        new(@"apple m5 pro",           4230, 28400, 2026),
+        new(@"apple m5\b",             4170, 16900, 2025),
+        new(@"apple a18 pro",          3490,  8700, 2024),
+        new(@"apple m4 max",   3990, 24700, 2024),
+        new(@"apple m4 pro",   3880, 21500, 2024),
+        new(@"apple m4\b",     3750, 14600, 2024),
+        new(@"apple m3 ultra", 3200, 27800, 2025),
+        new(@"apple m3 max",   3100, 19800, 2023),
+        new(@"apple m3 pro",   3130, 15100, 2023),
+        new(@"apple m3\b",     3080, 12000, 2023),
+        new(@"apple m2 ultra", 2760, 21900, 2023),
+        new(@"apple m2 max",   2740, 14800, 2023),
+        new(@"apple m2 pro",   2650, 14000, 2023),
+        new(@"apple m2\b",     2600, 10000, 2022),
+        new(@"apple m1 ultra", 2420, 18800, 2022),
+        new(@"apple m1 (?:max|pro)", 2390, 12500, 2021),
+        new(@"apple m1\b",     2350,  8600, 2020),
     ];
-
-    // ── Tier matching ──────────────────────────────────────────────────────
-
-    /// <summary>Return the best-matching tier for a CPU model string (case-insensitive).</summary>
-    public static PerformanceTier MatchTier(string model)
+    /// <summary>
+    /// Speed of a processor, or null when there is no name and no core count to go on.
+    /// Names we don't recognize get an estimate from their core count, never a blank.
+    /// </summary>
+    public static ProcessorSpeed? Rate(string? model, int? cores = null)
     {
-        string lower = model.ToLowerInvariant();
-        foreach (var tier in PerformanceTiers)
-            foreach (var pattern in tier.MatchPatterns)
-                if (lower.Contains(pattern.ToLowerInvariant()))
-                    return tier;
-        return UnknownTier;
-    }
-
-    // ── Vendor / architecture inference ───────────────────────────────────
-
-    public static string InferVendor(string model, string vendorId = "")
-    {
-        string combined = (model + " " + vendorId).ToLowerInvariant();
-        if (combined.Contains("apple") || combined.Contains(" m1") ||
-            combined.Contains(" m2") || combined.Contains(" m3") ||
-            combined.Contains(" m4"))
-            return "Apple";
-        if (combined.Contains("qualcomm") || combined.Contains("snapdragon"))
-            return "Qualcomm";
-        if (combined.Contains("mediatek"))
-            return "MediaTek";
-        if (combined.Contains("amd") || combined.Contains("ryzen") ||
-            combined.Contains("epyc"))
-            return "AMD";
-        if (combined.Contains("intel") || combined.Contains("core i") ||
-            combined.Contains("core ultra") || combined.Contains("xeon"))
-            return "Intel";
-        return "Unknown";
-    }
-
-    public static string InferArch(string model, string vendorId = "")
-    {
-        string combined = (model + " " + vendorId).ToLowerInvariant();
-        if (combined.Contains("apple") || combined.Contains("snapdragon") ||
-            combined.Contains("arm") || combined.Contains("aarch64") ||
-            combined.Contains("m1") || combined.Contains("m2") ||
-            combined.Contains("m3") || combined.Contains("m4"))
-            return "ARM";
-        return "x86_64";
-    }
-
-    // ── Scorecard ──────────────────────────────────────────────────────────
-
-    private const int PassThreshold   = 90;
-    private const int ReviewThreshold = 70;
-
-    private static readonly Color Green  = Color.FromArgb("#007a00");
-    private static readonly Color Orange = Color.FromArgb("#b85c00");
-    private static readonly Color Red    = Color.FromArgb("#cc0000");
-    private static readonly Color Gray   = Color.FromArgb("#555555");
-
-    private static Color ResultColor(string result) => result switch
-    {
-        "PASS"   => Green,
-        "REVIEW" => Orange,
-        "FAIL"   => Red,
-        _        => Gray,
-    };
-
-    private static int? RelativeScore(int? score, int reference) =>
-        score.HasValue && reference > 0
-            ? (int?)Math.Min(Math.Round(score.Value / (double)reference * 100), 120)
-            : null;
-
-    private static string ScoreResult(int? pct) => pct switch
-    {
-        null                       => "REVIEW",
-        >= PassThreshold           => "PASS",
-        >= ReviewThreshold         => "REVIEW",
-        _                          => "FAIL",
-    };
-
-    private static string ConsumerNote(string dimension, int? score, PerformanceTier tier)
-    {
-        if (score is null) return "No data available for this processor.";
-        int? pct = RelativeScore(score, 100);
-        if (pct is null) return "No data available.";
-        return dimension switch
+        if (!string.IsNullOrWhiteSpace(model))
         {
-            "single_core" => pct >= 105
-                ? "Faster than M3 Pro for snappy app launches and UI responsiveness."
-                : pct >= 90
-                    ? "Comparable to M3 Pro for everyday tasks and app launches."
-                    : "Noticeably slower than M3 Pro for single-threaded workloads.",
-            "multi_core" => pct >= 120
-                ? "Crushes M3 Pro on heavy parallel workloads (builds, exports)."
-                : pct >= 100
-                    ? "Matches or beats M3 Pro for multi-threaded tasks."
-                    : pct >= 80
-                        ? "Reasonably competitive with M3 Pro for most multi-threaded work."
-                        : "Falls behind M3 Pro on heavy multi-threaded workloads.",
-            "efficiency" => pct >= 95
-                ? "Best-in-class battery life – rivals or exceeds M3 Pro efficiency."
-                : pct >= 70
-                    ? "Decent battery life but noticeably less efficient than M3 Pro."
-                    : "Expect significantly shorter battery life compared to M3 Pro.",
-            "sustained" => pct >= 95
-                ? "Maintains peak performance under prolonged load – no throttling."
-                : pct >= 70
-                    ? "Mild throttling under sustained load; still usable for most tasks."
-                    : "Significant throttling under sustained load – performance drops over time.",
-            "igpu" => pct >= 95
-                ? "Excellent integrated GPU – handles light gaming and media work well."
-                : pct >= 70
-                    ? "Adequate integrated GPU for everyday graphics tasks."
-                    : "Weaker integrated GPU; a discrete GPU is recommended for media/graphics.",
-            "real_world" => pct >= 95
-                ? "Outstanding real-world performance across web, Office, and coding."
-                : pct >= 80
-                    ? "Good real-world performance for productivity and content creation."
-                    : "Below M3 Pro in real-world productivity benchmarks.",
-            "platform" => tier.Arch == "ARM" && !tier.Vendor.Equals("Apple", StringComparison.OrdinalIgnoreCase)
-                ? "ARM Windows chip: growing ecosystem but some x86 apps may need emulation."
-                : tier.Arch == "ARM"
-                    ? "macOS ecosystem: excellent for Apple workflows; some x86 app gaps."
-                    : "Full x86 Windows ecosystem: broadest app and game compatibility.",
-            _ => "",
-        };
-    }
-
-    private static string MakeBadge(string dimension, int? score, PerformanceTier tier)
-    {
-        if (score is null) return "";
-        int? pct = RelativeScore(score, 100);
-        if (pct is null) return "";
-        return dimension switch
-        {
-            "efficiency" when pct >= 95  => "Best for battery life",
-            "efficiency" when pct >= 70  => "Good battery life",
-            "efficiency"                 => "Shorter battery life",
-            "single_core" when pct >= 105 => "Snappiest UI",
-            "multi_core" when pct >= 120  => "Powerhouse",
-            "igpu" when pct >= 95         => "Great for media/graphics",
-            "platform" when tier.Arch == "ARM" && !tier.Vendor.Equals("Apple", StringComparison.OrdinalIgnoreCase)
-                                          => "ARM Windows",
-            "platform" when tier.Arch == "ARM" => "macOS native",
-            "platform"                    => "Windows x86",
-            _ => "",
-        };
-    }
-
-    /// <summary>Build the processor scorecard rows from a <see cref="Models.ProcessorInfo"/>.</summary>
-    public static List<ProcessorScorecardRow> BuildScorecard(Models.ProcessorInfo info)
-    {
-        var rows = new List<ProcessorScorecardRow>();
-        var tier = info.Tier ?? UnknownTier;
-
-        var dimensions = new (string key, string metric)[]
-        {
-            ("single_core", "Single-Core Performance"),
-            ("multi_core",  "Multi-Core Performance"),
-            ("efficiency",  "Performance per Watt (Efficiency)"),
-            ("sustained",   "Sustained Performance"),
-            ("igpu",        "Integrated GPU / Accelerators"),
-            ("real_world",  "Real-World Workloads"),
-            ("platform",    "Platform & Ecosystem"),
-        };
-
-        foreach (var (key, metric) in dimensions)
-        {
-            int? score = key switch
+            string name = Regex.Replace(RemoveMarks(model).ToLowerInvariant(), @"\s+", " ");
+            foreach (var family in Families)
             {
-                "single_core" => tier.SingleCore,
-                "multi_core"  => tier.MultiCore,
-                "efficiency"  => tier.Efficiency,
-                "sustained"   => tier.Sustained,
-                "igpu"        => tier.Igpu,
-                "real_world"  => tier.RealWorld,
-                "platform"    => tier.Platform,
-                _             => null,
-            };
-
-            int? pct    = RelativeScore(score, 100);
-            string val  = pct.HasValue ? $"{pct}% of M3 Pro" : "Unknown";
-            string res  = ScoreResult(pct);
-
-            rows.Add(new ProcessorScorecardRow
-            {
-                Metric      = metric,
-                Value       = val,
-                Target      = "M3 Pro = 100%",
-                Result      = res,
-                ResultColor = ResultColor(res),
-                Note        = ConsumerNote(key, score, tier),
-                Badge       = MakeBadge(key, score, tier),
-            });
+                var match = Regex.Match(name, family.Pattern);
+                if (!match.Success) continue;
+                var (single, multi) = match.Groups["tier"].Value switch
+                {
+                    "3" => (0.95, 0.72),
+                    "7" => (1.06, 1.20),
+                    "9" => (1.09, 1.35),
+                    _   => (1.0, 1.0),
+                };
+                return new ProcessorSpeed((int)(family.Single * single), (int)(family.Multi * multi),
+                    family.Year, family.NpuTops, family.IsEstimate);
+            }
         }
 
-        // Strengths & weaknesses summary rows
-        rows.Add(new ProcessorScorecardRow
-        {
-            Metric  = "Strengths",
-            Value   = tier.Strengths.Length > 0 ? string.Join("; ", tier.Strengths) : "Unknown",
-            Target  = "—",
-            Result  = "—",
-            ResultColor = Green,
-            Note    = "Key advantages of this processor.",
-        });
-        rows.Add(new ProcessorScorecardRow
-        {
-            Metric  = "Weaknesses",
-            Value   = tier.Weaknesses.Length > 0 ? string.Join("; ", tier.Weaknesses) : "Unknown",
-            Target  = "—",
-            Result  = "—",
-            ResultColor = Red,
-            Note    = "Key limitations compared to M-series.",
-        });
-
-        return rows;
+        if (cores is not > 0) return null;
+        int guess = cores switch { <= 2 => 700, <= 4 => 1300, <= 6 => 1700, _ => 2300 };
+        return new ProcessorSpeed(guess, (int)(guess * (1 + 0.55 * (Math.Min(cores.Value, 14) - 1))), null, 0, IsEstimate: true);
     }
 
-    public static (string Grade, Color Color, string Verdict)
-        OverallGrade(List<ProcessorScorecardRow> rows)
+    /// <summary>True for chips that run most Windows apps through translation.</summary>
+    public static bool IsArm(string? model) =>
+        model is not null && Regex.IsMatch(model, @"snapdragon|qualcomm|microsoft sq|nvidia", RegexOptions.IgnoreCase);
+
+    /// <summary>"11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz" becomes "Intel Core i7-1185G7".</summary>
+    public static string CleanName(string model)
     {
-        var pcts = rows
-            .Where(r => r.IsDimensionRow && r.Value != "Unknown")
-            .Select(r =>
-            {
-                var m = System.Text.RegularExpressions.Regex.Match(r.Value, @"^(\d+)%");
-                return m.Success ? (double?)double.Parse(m.Groups[1].Value) : null;
-            })
-            .OfType<double>()
-            .ToList();
-
-        if (pcts.Count == 0)
-            return ("—", Color.FromArgb("#555555"), "Processor not recognised — no tier data available");
-
-        double overall = pcts.Average();
-        string grade   = DisplayLogic.ScoreLabel(overall);
-        Color  color   = DisplayLogic.ScoreColor(overall);
-        string verdict = overall switch
-        {
-            >= 90 => "Comparable to or better than M3 Pro overall",
-            >= 70 => "Competitive in most areas; some gaps vs M3 Pro",
-            _     => "Noticeably behind M3 Pro in key dimensions",
-        };
-        return (grade, color, verdict);
+        string name = RemoveMarks(model);
+        name = Regex.Replace(name, @"^\d+th Gen |\s+@.*$|\s+(?:w/|with|radeon) .*$|\s+- .*$|\s+\(\d.*$|\s+\d+-Cores?\b|\s+(?:CPU|Processor)\b", "",
+            RegexOptions.IgnoreCase);
+        return Regex.Replace(name, @"\s+", " ").Trim();
     }
+
+    internal static string RemoveMarks(string name) =>
+        Regex.Replace(name, @"\s?\((?:r|tm|c)\)|[®™]", "", RegexOptions.IgnoreCase).Trim();
 }

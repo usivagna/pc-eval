@@ -29,6 +29,7 @@
     <!-- Windows-specific: require WinUI 3 (Windows App SDK) -->
     <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
     <GenerateAppxPackageOnBuild>false</GenerateAppxPackageOnBuild>
+    <ApplicationManifest Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Platforms\Windows\app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>

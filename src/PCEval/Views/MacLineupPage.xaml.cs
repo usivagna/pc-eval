@@ -16,7 +16,6 @@ public partial class MacLineupPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        if (_vm.IsLoading)
-            _vm.LoadCommand.Execute(null);
+        _vm.LoadCommand.Execute(null);
     }
 }

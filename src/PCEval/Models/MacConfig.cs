@@ -1,72 +1,32 @@
 namespace PCEval.Models;
 
 /// <summary>
-/// One configuration in the current Apple Mac lineup, used as a comparison
-/// reference point against the user's PC. Display fields are null for headless
-/// Macs (Mac mini, Mac Studio, Mac Pro).
+/// The cheapest version of one Mac that Apple sells today. The display values are null for
+/// Macs that come without a screen (Mac mini and Mac Studio).
 /// </summary>
 public class MacConfig
 {
-    /// <summary>Stable identifier (e.g. "mbp14_m4_pro").</summary>
-    public string Id { get; set; } = "";
-
-    /// <summary>User-facing name (e.g. "MacBook Pro 14\" — M4 Pro").</summary>
+    /// <summary>The name people know it by, e.g. "MacBook Pro 14-inch (M5 Pro)".</summary>
     public string Label { get; set; } = "";
 
-    /// <summary>Form factor — "Laptop", "Desktop", "All-in-one", "Mini", "Workstation".</summary>
-    public string FormFactor { get; set; } = "";
-
-    /// <summary>Marketing chip name (e.g. "Apple M4 Pro").</summary>
+    /// <summary>Chip name with its core count where Apple sells more than one, e.g. "Apple M5 Pro 15-core".</summary>
     public string Chip { get; set; } = "";
+    public string GraphicsLabel { get; set; } = "";
+    /// <summary>Graphics speed on the same scale as <c>GraphicsLogic</c>.</summary>
+    public int GraphicsSpeed { get; set; }
 
-    /// <summary>TierId in <see cref="Services.ProcessorLogic.PerformanceTiers"/>.</summary>
-    public string ChipTierId { get; set; } = "";
+    public int PriceUsd { get; set; }
+    public int MemoryGb { get; set; }
+    public int StorageGb { get; set; }
 
-    /// <summary>True when the Mac ships with a built-in display.</summary>
-    public bool HasBuiltInDisplay { get; set; }
-
-    public double? DisplayDiagonalInches { get; set; }
-    public int? DisplayWidth { get; set; }
-    public int? DisplayHeight { get; set; }
+    public double? DisplayInches { get; set; }
     public int? DisplayPpi { get; set; }
-    public double? RefreshRateHz { get; set; }
-    public bool ProMotion { get; set; }
-
-    /// <summary>P3 gamut coverage percentage (Apple specs typically 99%).</summary>
-    public double? P3GamutPct { get; set; }
-
+    public int? RefreshRateHz { get; set; }
+    /// <summary>How much of the P3 color range the screen shows, in percent.</summary>
+    public int? P3GamutPct { get; set; }
     public bool HdrSupported { get; set; }
-
-    /// <summary>Peak brightness in nits (HDR peak when applicable).</summary>
+    /// <summary>The brightest it gets, which on HDR screens is higher than everyday brightness.</summary>
     public int? PeakBrightnessNits { get; set; }
-
-    /// <summary>Sustained brightness in nits (SDR / full-screen).</summary>
-    public int? SustainedBrightnessNits { get; set; }
-
-    /// <summary>Starting US price in USD.</summary>
-    public int? StartingPriceUsd { get; set; }
-
-    // ── Memory (unified) ──────────────────────────────────────────────────
-    /// <summary>Base unified-memory configuration in GB.</summary>
-    public int? BaseRamGb { get; set; }
-    /// <summary>Maximum unified-memory configuration in GB.</summary>
-    public int? MaxRamGb { get; set; }
-    /// <summary>"Unified LPDDR5X", etc.</summary>
-    public string? MemoryType { get; set; }
-    /// <summary>Memory bandwidth in GB/s.</summary>
-    public int? MemoryBandwidthGbs { get; set; }
-
-    // ── Storage ───────────────────────────────────────────────────────────
-    /// <summary>Base SSD size in GB.</summary>
-    public int? BaseStorageGb { get; set; }
-    /// <summary>Maximum SSD size in GB.</summary>
-    public int? MaxStorageGb { get; set; }
-
-    // ── Graphics (Apple GPU is integrated; treated as the primary GPU) ────
-    /// <summary>Marketing GPU label (e.g. "10-core GPU").</summary>
-    public string? GpuLabel { get; set; }
-    /// <summary>FP32 TFLOPS — approximate.</summary>
-    public double? GpuTflops { get; set; }
 
     public string Notes { get; set; } = "";
 }

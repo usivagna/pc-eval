@@ -1,13 +1,62 @@
 # pc-eval
-Tools to evaluate the hardware of a PC.
+
+Tells you, in plain language, whether your Windows PC is good or bad, and why.
+
+PC Evaluator checks the PC it runs on and gives it one score out of 10. It then
+scores the six parts reviewers talk about and explains what each one means for you.
+No technical knowledge needed, and nothing leaves your PC.
 
 ---
 
-## .NET MAUI App (Primary — WinUI 3 on Windows)
+## The app
 
-The application has been migrated to **.NET MAUI** (Multi-platform App UI), which
-uses **WinUI 3** as its native UI layer on Windows and runs natively on macOS,
-iOS, and Android as well.
+### What you see
+
+**Your PC**
+
+- **The answer:** "This is a good laptop. 7 / 10", plus its strongest and weakest parts.
+- **Six scored parts:** processor (CPU), graphics (GPU), AI (NPU), display, memory (RAM)
+  and storage. Select one to see what it does, what your PC has, and whether you can improve it.
+- **What it can handle:** a yes, no or "with some waiting" for things like video calls,
+  photo editing, new games and Windows' AI features.
+- **Free fixes:** if your screen is set below what it can do, or your drive is nearly full,
+  it says so and tells you what to do.
+- **Screen sharpness check:** open *Display* to change the screen size or how far away you
+  sit, and see whether you could still pick out single dots (what Apple calls "Retina").
+
+**Compare laptops** scores up to three laptops next to your PC, using the same rules.
+Every spec is one click away.
+
+**Compare with Macs** says for each Mac whether it or your PC is ahead, and on what.
+
+### How the score works
+
+| Part | Counts for | Based on |
+|------|-----------|----------|
+| Processor | 25% | Geekbench 6 averages for that chip family |
+| Memory | 20% | How much there is |
+| Display | 20% | Sharpness at your distance, color range, refresh rate, HDR |
+| Graphics | 15% | 3DMark Time Spy averages for that chip |
+| Storage | 10% | Kind of drive and size |
+| AI | 10% | NPU speed. Windows' AI features need 40 TOPS and 16 GB of memory |
+
+| Score | 1–2 | 3–4 | 5–6 | 7–8 | 9–10 |
+|-------|-----|-----|-----|-----|------|
+| Means | Poor | Weak | OK | Good | Excellent |
+
+The yardstick is a laptop you could buy new in 2026. It isn't a live speed test: the app
+looks up your parts by name and uses rounded, published averages. A part that can't be
+checked is left out of the score, never counted as zero.
+
+To add or correct a chip, edit the table in `ProcessorLogic.cs` or `GraphicsLogic.cs`.
+The scoring rules and wording are in `PcScoreLogic.cs`. The 2026 yardstick is set there too,
+so review it once a year.
+
+---
+
+## For developers
+
+The app is built with **.NET MAUI**, which uses **WinUI 3** on Windows.
 
 ### Project structure
 
@@ -15,40 +64,26 @@ iOS, and Android as well.
 src/
 ├── PCEval.sln                        # Visual Studio solution
 ├── PCEval/                           # .NET MAUI application
-│   ├── PCEval.csproj                 # Multi-target project (net9.0-windows/macos/ios/android)
 │   ├── MauiProgram.cs                # App entry point and DI setup
-│   ├── App.xaml / App.xaml.cs        # Application class
-│   ├── AppShell.xaml / .cs           # Tab-bar shell
-│   ├── Models/
-│   │   ├── DisplayInfo.cs            # Display data model
-│   │   ├── DisplayScorecardRow.cs    # Scorecard row model
-│   │   ├── PerformanceTier.cs        # CPU tier data model
-│   │   ├── ProcessorInfo.cs          # Processor data model
-│   │   └── ProcessorScorecardRow.cs  # Processor scorecard row
+│   ├── AppShell.xaml / .cs           # The three tabs
+│   ├── Controls/RatingControls.cs    # Score bar, rating colors and labels
+│   ├── Models/                       # Detected hardware, the report, comparison data
 │   ├── Services/
-│   │   ├── DisplayLogic.cs           # EDID parsing, gamut maths, scorecard (port of display_info.py)
-│   │   ├── DisplayService.cs         # OS-level display detection (Windows/macOS/Linux)
-│   │   ├── IDisplayService.cs        # Display service interface
-│   │   ├── ProcessorLogic.cs         # Tier database and scorecard (port of processor_info.py)
-│   │   ├── ProcessorService.cs       # OS-level CPU detection (Windows/macOS/Linux)
-│   │   └── IProcessorService.cs      # Processor service interface
-│   ├── ViewModels/
-│   │   ├── DisplayViewModel.cs       # Display tab ViewModel (MVVM)
-│   │   ├── ProcessorViewModel.cs     # Processor tab ViewModel (MVVM)
-│   │   └── RetinaCheckerViewModel.cs # Retina Checker ViewModel
-│   ├── Views/
-│   │   ├── DisplayPage.xaml / .cs    # Display evaluation tab
-│   │   ├── ProcessorPage.xaml / .cs  # Processor evaluation tab
-│   │   └── RetinaCheckerPage.xaml / .cs  # Retina Display Checker tab
+│   │   ├── PcScoreLogic.cs           # Scores and every plain-language sentence
+│   │   ├── ProcessorLogic.cs         # Processor families: speed, year, NPU
+│   │   ├── GraphicsLogic.cs          # Graphics chips: speed
+│   │   ├── DisplayLogic.cs           # EDID parsing, color range, pixel density
+│   │   ├── MacLineupLogic.cs         # Mac data and comparison
+│   │   ├── OemCatalogLogic.cs        # Scores catalog laptops with the same rules
+│   │   ├── PcSnapshotService.cs      # Checks the PC once, shared by every page
+│   │   └── *Service.cs               # Read the hardware on each operating system
+│   ├── ViewModels/                   # One per page, plus one per row
+│   ├── Views/                        # OverviewPage ("Your PC"), OemComparePage, MacLineupPage
+│   ├── Resources/Raw/oem-catalog.json  # Laptops on the comparison page
 │   └── Platforms/
-│       ├── Windows/                  # WinUI 3 entry point + package manifest
-│       ├── MacCatalyst/              # macOS entry point
-│       ├── iOS/                      # iOS entry point
-│       └── Android/                  # Android entry point
-└── PCEval.Tests/                     # xUnit test project
-    ├── DisplayLogicTests.cs          # Tests for EDID parsing, gamut, scorecard
-    ├── ProcessorLogicTests.cs        # Tests for tier matching and scoring
-    └── RetinaCheckerTests.cs         # Tests for PPI and Retina calculations
+│       ├── Windows/WindowsHardware.cs  # Reads hardware with Win32 and registry calls
+│       └── MacCatalyst, iOS, Android
+└── PCEval.Tests/                     # xUnit tests for all the logic above
 ```
 
 ### Download & Install (pre-built releases)
@@ -103,44 +138,20 @@ cd src
 dotnet test PCEval.Tests/PCEval.Tests.csproj
 ```
 
-All 74 tests cover EDID parsing, gamut coverage (Sutherland-Hodgman), scorecard
-logic, tier matching, and Retina PPI calculations.
-
-### Features
-
-**Tab 1 – Display**
-
-Auto-detects all connected monitors and scores each one independently against
-Apple Retina Display reference targets.  Multi-monitor support: a dropdown
-selector appears when more than one monitor is connected.
-
-- Resolution, refresh rate, adaptive sync range
-- HDR support tier (from EDID CTA-861 HDR Static Metadata)
-- Colour gamut coverage — sRGB, DCI-P3, and Adobe RGB (Sutherland-Hodgman)
-- Physical diagonal size (from EDID)
-- ICC / colour profile name
-- Panel interface type (from EDID)
-
-Scorecard per display: Pixel Density (PPI), DCI-P3 Gamut, Refresh Rate, HDR Support.
-
-**Tab 2 – Processor**
-
-Auto-detects the CPU / SoC and scores it across seven dimensions (single-core,
-multi-core, efficiency, sustained, GPU, real-world, platform) vs the Apple M3 Pro
-baseline.  Includes strengths, weaknesses, and consumer-friendly notes.
-
-**Tab 3 – Retina Checker**
-
-Standalone Retina Display Checker — enter your screen diagonal and viewing
-distance to see whether your display qualifies as a Retina Display.
+The tests cover scoring, processor and graphics lookup, both comparison pages, EDID
+parsing, color range (Sutherland-Hodgman) and pixel density.
 
 ### Platform support
 
-| Platform | Resolution / Refresh | EDID | ICC Profile | HDR / Sync |
-|----------|---------------------|------|-------------|------------|
-| Windows (WinUI 3) | WMI Win32_VideoController | Registry (PnP) | WMI registry | EDID CTA-861 |
-| macOS | `system_profiler` | `ioreg` | ColorSync | `system_profiler` |
-| Linux | `xrandr` | `/sys/class/drm/*/edid` | Not currently detected | `xrandr` |
+Windows is the platform this app is for. It reads everything without admin rights and
+without starting other programs. On macOS and Linux only the processor and screens are
+read, so the other parts show as "Not checked".
+
+| Platform | Processor | Screens | Memory, storage, graphics, NPU |
+|----------|-----------|---------|--------------------------------|
+| Windows (WinUI 3) | Registry, Win32 | Display Configuration API, EDID | Win32, SMBIOS, registry |
+| macOS | `sysctl`, `system_profiler` | `system_profiler`, `ioreg` | Not yet |
+| Linux | `/proc/cpuinfo`, `lscpu` | `xrandr`, `/sys/class/drm/*/edid` | Not yet |
 
 ---
 

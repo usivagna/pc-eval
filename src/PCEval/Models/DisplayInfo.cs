@@ -19,9 +19,17 @@ public class DisplayInfo
     public double? DiagonalInches { get; set; }
     public string? PanelType { get; set; }
 
+    /// <summary>True for a laptop's own screen, false for a plugged-in monitor.</summary>
+    public bool? IsBuiltIn { get; set; }
+
     // ── Resolution & refresh ──────────────────────────────────────────────
+    /// <summary>The resolution in use now, which can be lower than the panel's own.</summary>
     public int? ResolutionWidth { get; set; }
     public int? ResolutionHeight { get; set; }
+    /// <summary>The panel's own (sharpest) resolution, from its EDID.</summary>
+    public int? NativeWidth { get; set; }
+    public int? NativeHeight { get; set; }
+    /// <summary>The refresh rate in use now. <see cref="MaxRefreshHz"/> is the most it can do.</summary>
     public double? RefreshRate { get; set; }
     public bool? AdaptiveSync { get; set; }
     public string? AdaptiveSyncRange { get; set; }

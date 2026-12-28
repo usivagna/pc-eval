@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- One detail: its name, its value, and what that value means. -->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:PCEval.Models"
+             x:Class="PCEval.Views.FactRow"
+             x:DataType="models:SpecFact">
+    <Grid x:Name="Columns" ColumnDefinitions="144,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" Padding="0,7">
+        <Label x:Name="Heading" Text="{Binding Label}" Style="{StaticResource SecondaryText}" />
+        <VerticalStackLayout x:Name="Body" Grid.Column="1" Spacing="1">
+            <Label Text="{Binding Value}" Style="{StaticResource BodyStrongText}" />
+            <Label Text="{Binding Meaning}" Style="{StaticResource SecondaryText}" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentView>

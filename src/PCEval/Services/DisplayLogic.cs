@@ -4,8 +4,8 @@ using DisplayInfo = PCEval.Models.DisplayInfo;
 namespace PCEval.Services;
 
 /// <summary>
-/// Core EDID parsing, gamut-coverage maths, and display scorecard logic.
-/// Ported from display_info.py.
+/// Reads a screen's EDID (its built-in data sheet) and works out its color
+/// coverage and pixel density. Ported from display_info.py.
 /// </summary>
 public static class DisplayLogic
 {
@@ -126,6 +126,21 @@ public static class DisplayLogic
         if (hCm > 0 && vCm > 0)
             result.DiagonalInches = Math.Round(Math.Sqrt(hCm * hCm + vCm * vCm) / 2.54, 1);
 
+        // ── Native resolution and exact size (first detailed timing) ───────
+        if (data[54] != 0 || data[55] != 0)
+        {
+            int w = data[56] | (data[58] & 0xF0) << 4;
+            int h = data[59] | (data[61] & 0xF0) << 4;
+            if (w > 0 && h > 0) (result.NativeWidth, result.NativeHeight) = (w, h);
+
+            // Some monitors store an aspect ratio here, so only trust the
+            // millimeters when they agree with the rough size above.
+            int wMm = data[66] | (data[68] & 0xF0) << 4;
+            int hMm = data[67] | (data[68] & 0x0F) << 8;
+            if (wMm > 0 && hMm > 0 && Math.Abs(wMm - hCm * 10) <= 10 && Math.Abs(hMm - vCm * 10) <= 10)
+                result.DiagonalInches = Math.Round(Math.Sqrt(wMm * wMm + hMm * hMm) / 25.4, 1);
+        }
+
         // ── Chromaticity (bytes 25–34) ─────────────────────────────────────
         result.ColorRx = ChromaCoord(data[27], data[25], 6);
         result.ColorRy = ChromaCoord(data[28], data[25], 4);
@@ -142,9 +157,13 @@ public static class DisplayLogic
             (result.ColorGx.Value, result.ColorGy.Value),
             (result.ColorBx.Value, result.ColorBy.Value),
         };
-        result.GamutSrgbPct     = CalculateGamutCoverage(primaries, SrgbPrimaries);
-        result.GamutP3Pct       = CalculateGamutCoverage(primaries, DciP3Primaries);
-        result.GamutAdobeRgbPct = CalculateGamutCoverage(primaries, AdobeRgbPrimaries);
+        // Screens that leave these bytes blank would otherwise read as "0% color".
+        if (PolygonArea(primaries) > 0.02)
+        {
+            result.GamutSrgbPct     = CalculateGamutCoverage(primaries, SrgbPrimaries);
+            result.GamutP3Pct       = CalculateGamutCoverage(primaries, DciP3Primaries);
+            result.GamutAdobeRgbPct = CalculateGamutCoverage(primaries, AdobeRgbPrimaries);
+        }
 
         // ── Descriptor blocks (bytes 54–125) ──────────────────────────────
         string? serialNumber = null;
@@ -228,8 +247,8 @@ public static class DisplayLogic
                     }
                     if (len > 3 && result.MaxLuminanceNits is null)
                     {
-                        byte code = data[pos + 4];
-                        result.MaxLuminanceNits = (int)(50 * Math.Pow(2, code / 32.0));
+                        byte code = data[pos + 4]; // 0 means "not stated"
+                        if (code > 0) result.MaxLuminanceNits = (int)(50 * Math.Pow(2, code / 32.0));
                     }
                 }
             }
@@ -325,11 +344,14 @@ public static class DisplayLogic
         return Math.Min(100.0, intersection / refArea * 100.0);
     }
 
-    // ── Scorecard helpers ─────────────────────────────────────────────────
+    // ── Pixel density ─────────────────────────────────────────────────────
 
     private static readonly double ArcminuteRad = Math.PI / 10800.0;
 
-    /// <summary>Return the minimum PPI for a Retina Display at the given distance.</summary>
+    /// <summary>
+    /// The pixel density at which a normal eye stops seeing individual dots from
+    /// this distance. Apple calls screens above it "Retina".
+    /// </summary>
     public static double RetinaMinPpi(double distanceIn) =>
         1.0 / (distanceIn * Math.Tan(ArcminuteRad));
 
@@ -337,137 +359,11 @@ public static class DisplayLogic
     public static double CalculatePpi(int w, int h, double diagonalIn) =>
         Math.Sqrt(w * (double)w + h * (double)h) / diagonalIn;
 
-    /// <summary>Map a 0–100 percentage to a letter grade.</summary>
-    public static string ScoreLabel(double pct) => pct switch
+    /// <summary>How far people usually sit from a screen of this size, in inches.</summary>
+    public static int TypicalViewingDistance(double? diagonalIn) => diagonalIn switch
     {
-        >= 90 => "A",
-        >= 75 => "B",
-        >= 60 => "C",
-        >= 40 => "D",
-        _     => "F",
+        > 35   => 30,
+        > 18.5 => 24,
+        _      => 18,
     };
-
-    private static readonly Color Green  = Color.FromArgb("#007a00");
-    private static readonly Color Orange = Color.FromArgb("#b85c00");
-    private static readonly Color Red    = Color.FromArgb("#cc0000");
-    private static readonly Color Gray   = Color.FromArgb("#555555");
-
-    public static Color ScoreColor(double pct) => pct switch
-    {
-        >= 75 => Green,
-        >= 50 => Orange,
-        _     => Red,
-    };
-
-    public static Color ResultColor(string result) => result switch
-    {
-        "PASS"   => Green,
-        "REVIEW" => Orange,
-        "FAIL"   => Red,
-        _        => Gray,
-    };
-
-    /// <summary>
-    /// Build the four-row display scorecard from a <see cref="DisplayInfo"/>
-    /// and the user's selected viewing distance.
-    /// </summary>
-    public static (List<DisplayScorecardRow> Rows, string OverallGrade,
-                   string OverallDesc, Color OverallColor)
-        BuildScorecard(DisplayInfo info, int? screenW, int? screenH,
-                       double diagonalIn, double viewingDistanceIn)
-    {
-        var rows   = new List<DisplayScorecardRow>();
-        var scores = new List<double>();
-
-        double minPpi = RetinaMinPpi(viewingDistanceIn);
-
-        // --- PPI ---
-        double? ppi = null;
-        if (diagonalIn > 0 && screenW.HasValue && screenH.HasValue &&
-            screenW > 0 && screenH > 0)
-        {
-            ppi = CalculatePpi(screenW.Value, screenH.Value, diagonalIn);
-        }
-
-        rows.Add(new DisplayScorecardRow
-        {
-            Metric  = "Pixel Density (PPI)",
-            Value   = ppi.HasValue ? $"{ppi.Value:F1} PPI" : "—",
-            Target  = $">= {minPpi:F0} PPI @ {viewingDistanceIn:F0} in",
-            Result  = ppi.HasValue ? (ppi.Value >= minPpi ? "PASS" : "FAIL") : "—",
-            ResultColor = ppi.HasValue
-                ? ResultColor(ppi.Value >= minPpi ? "PASS" : "FAIL")
-                : Gray,
-        });
-        if (ppi.HasValue) scores.Add(Math.Min(ppi.Value / minPpi * 100.0, 100.0));
-
-        // --- DCI-P3 ---
-        double p3Target = 95.0;
-        double? p3 = info.GamutP3Pct;
-        string p3Result = p3.HasValue
-            ? (p3 >= p3Target ? "PASS" : p3 >= 80 ? "REVIEW" : "FAIL")
-            : "—";
-        rows.Add(new DisplayScorecardRow
-        {
-            Metric      = "DCI-P3 Gamut",
-            Value       = p3.HasValue ? $"{p3.Value:F1}%" : "Unknown",
-            Target      = $">= {p3Target:F0}%",
-            Result      = p3Result,
-            ResultColor = ResultColor(p3Result),
-        });
-        if (p3.HasValue) scores.Add(Math.Min(p3.Value / p3Target * 100.0, 100.0));
-
-        // --- Refresh Rate ---
-        double tgtHz = 120;
-        double? rr = info.RefreshRate ?? info.MaxRefreshHz;
-        string rrResult = rr.HasValue
-            ? (rr >= tgtHz ? "PASS" : rr >= 60 ? "REVIEW" : "FAIL")
-            : "—";
-        rows.Add(new DisplayScorecardRow
-        {
-            Metric      = "Refresh Rate",
-            Value       = rr.HasValue ? $"{rr.Value:F0} Hz" : "Unknown",
-            Target      = $">= {tgtHz:F0} Hz",
-            Result      = rrResult,
-            ResultColor = ResultColor(rrResult),
-        });
-        if (rr.HasValue) scores.Add(Math.Min(rr.Value / tgtHz * 100.0, 100.0));
-
-        // --- HDR ---
-        bool hasHdr = !string.IsNullOrEmpty(info.HdrTier);
-        rows.Add(new DisplayScorecardRow
-        {
-            Metric      = "HDR Support",
-            Value       = hasHdr ? info.HdrTier! : "Not detected",
-            Target      = "HDR supported",
-            Result      = hasHdr ? "PASS" : "FAIL",
-            ResultColor = ResultColor(hasHdr ? "PASS" : "FAIL"),
-        });
-        scores.Add(hasHdr ? 100.0 : 0.0);
-
-        // --- Overall ---
-        string grade, desc;
-        Color color;
-        if (scores.Count > 0)
-        {
-            double overall = scores.Average();
-            grade = ScoreLabel(overall);
-            color = ScoreColor(overall);
-            desc = overall switch
-            {
-                >= 90 => "Excellent — meets or exceeds Apple Retina standards",
-                >= 75 => "Good — close to Apple Retina quality",
-                >= 50 => "Fair — some areas fall short of Retina standards",
-                _     => "Below Apple Retina standards",
-            };
-        }
-        else
-        {
-            grade = "—";
-            desc  = "Enter screen diagonal to get your score";
-            color = Gray;
-        }
-
-        return (rows, grade, desc, color);
-    }
 }

@@ -5,17 +5,14 @@ namespace PCEval;
 public partial class AppShell : Shell
 {
     /// <summary>
-    /// Pages are resolved via DI and assigned directly so no parameterless
-    /// page constructor is required (fixing the ContentTemplate activator issue).
+    /// Pages come from DI and are only built when their tab is first opened, so
+    /// the comparison pages don't slow down the first look at "Your PC".
     /// </summary>
-    public AppShell(DisplayPage displayPage, ProcessorPage processorPage,
-                    MacLineupPage macLineupPage,
-                    RetinaCheckerPage retinaCheckerPage)
+    public AppShell(IServiceProvider services)
     {
         InitializeComponent();
-        DisplayContent.Content   = displayPage;
-        ProcessorContent.Content = processorPage;
-        MacLineupContent.Content = macLineupPage;
-        RetinaContent.Content    = retinaCheckerPage;
+        OverviewContent.ContentTemplate   = new DataTemplate(services.GetRequiredService<OverviewPage>);
+        OemCompareContent.ContentTemplate = new DataTemplate(services.GetRequiredService<OemComparePage>);
+        MacLineupContent.ContentTemplate  = new DataTemplate(services.GetRequiredService<MacLineupPage>);
     }
 }
