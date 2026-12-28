@@ -47,10 +47,21 @@ public class ScoreText : HorizontalStackLayout
         nameof(Score), typeof(int?), typeof(ScoreText), null,
         propertyChanged: (view, _, _) => ((ScoreText)view).OnScoreChanged());
 
+    public static readonly BindableProperty WhyNotProperty = BindableProperty.Create(
+        nameof(WhyNot), typeof(string), typeof(ScoreText), "",
+        propertyChanged: (view, _, _) => ((ScoreText)view).OnScoreChanged());
+
     public int? Score
     {
         get => (int?)GetValue(ScoreProperty);
         set => SetValue(ScoreProperty, value);
+    }
+
+    /// <summary>Shown instead of the word when there is no score, e.g. "No screen".</summary>
+    public string WhyNot
+    {
+        get => (string)GetValue(WhyNotProperty);
+        set => SetValue(WhyNotProperty, value);
     }
 
     public ScoreText()
@@ -67,7 +78,7 @@ public class ScoreText : HorizontalStackLayout
     {
         var rating = Services.PcScoreLogic.RatingFor(Score);
         _number.Text = Score?.ToString() ?? "–";
-        _word.Text = Score is null ? "" : Services.PcScoreLogic.Word(rating);
+        _word.Text = Score is null ? WhyNot : Services.PcScoreLogic.Word(rating);
         _number.Rating = _word.Rating = rating;
     }
 }

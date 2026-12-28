@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controls="clr-namespace:PCEval.Controls"
              xmlns:models="clr-namespace:PCEval.Models"
+             xmlns:views="clr-namespace:PCEval.Views"
              xmlns:vm="clr-namespace:PCEval.ViewModels"
              x:Class="PCEval.Views.OemComparePage"
              x:DataType="vm:OemCompareViewModel"
@@ -14,8 +15,7 @@
 
             <Label Text="How does it compare with new laptops?" Style="{StaticResource HeroText}" FontSize="30"
                    SemanticProperties.HeadingLevel="Level1" />
-            <Label Text="Every laptop here is scored from 1 to 10, the same way as your PC."
-                   Style="{StaticResource LeadText}" Margin="0,6,0,20" />
+            <Label Text="{Binding Intro}" Style="{StaticResource LeadText}" Margin="0,6,0,20" />
 
             <ActivityIndicator IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" HorizontalOptions="Start" />
 
@@ -24,26 +24,14 @@
                 <ScrollView Orientation="Horizontal">
                     <VerticalStackLayout x:Name="ScoreTable" Padding="16,14">
 
-                        <Grid ColumnDefinitions="92,*,*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="4">
-                            <Label Grid.Column="1" Text="Your PC" Style="{StaticResource SecondaryText}" VerticalOptions="Center" />
-                            <Picker Grid.Column="2" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot1}"
-                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
-                                    SemanticProperties.Description="First laptop to compare" />
-                            <Picker Grid.Column="3" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot2}"
-                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
-                                    SemanticProperties.Description="Second laptop to compare" />
-                            <Picker Grid.Column="4" ItemsSource="{Binding AllSystems}" SelectedItem="{Binding Slot3}"
-                                    ItemDisplayBinding="{Binding DisplayName, x:DataType=models:OemSystem}"
-                                    SemanticProperties.Description="Third laptop to compare" />
-
-                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding YourName}" Style="{StaticResource BodyStrongText}" />
-                            <Label Grid.Row="1" Grid.Column="2" Text="{Binding Slot1.DisplayName}" Style="{StaticResource BodyStrongText}" />
-                            <Label Grid.Row="1" Grid.Column="3" Text="{Binding Slot2.DisplayName}" Style="{StaticResource BodyStrongText}" />
-                            <Label Grid.Row="1" Grid.Column="4" Text="{Binding Slot3.DisplayName}" Style="{StaticResource BodyStrongText}" />
-
-                            <Label Grid.Row="2" Grid.Column="2" Text="{Binding Slot1.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
-                            <Label Grid.Row="2" Grid.Column="3" Text="{Binding Slot2.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
-                            <Label Grid.Row="2" Grid.Column="4" Text="{Binding Slot3.PriceUsd, StringFormat='About ${0:N0}'}" Style="{StaticResource SecondaryText}" />
+                        <Grid ColumnDefinitions="92,*,*,*,*" ColumnSpacing="14">
+                            <VerticalStackLayout Grid.Column="1" Padding="0,9" Spacing="2">
+                                <Label Text="{Binding YourName}" Style="{StaticResource BodyStrongText}" />
+                                <Label Text="Your PC" Style="{StaticResource SecondaryText}" />
+                            </VerticalStackLayout>
+                            <views:LaptopField Grid.Column="2" BindingContext="{Binding Slot1}" />
+                            <views:LaptopField Grid.Column="3" BindingContext="{Binding Slot2}" />
+                            <views:LaptopField Grid.Column="4" BindingContext="{Binding Slot3}" />
                         </Grid>
 
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding ScoreRows}" Margin="0,10,0,8">
@@ -53,10 +41,10 @@
                                         <ContentView Style="{StaticResource RowDivider}" Margin="0" />
                                         <Grid ColumnDefinitions="92,*,*,*,*" ColumnSpacing="14" Padding="0,9">
                                             <Label Text="{Binding Part}" Style="{StaticResource BodyText}" VerticalOptions="Center" />
-                                            <controls:ScoreText Grid.Column="1" Score="{Binding Yours}" />
-                                            <controls:ScoreText Grid.Column="2" Score="{Binding A}" />
-                                            <controls:ScoreText Grid.Column="3" Score="{Binding B}" />
-                                            <controls:ScoreText Grid.Column="4" Score="{Binding C}" />
+                                            <controls:ScoreText Grid.Column="1" Score="{Binding Yours.Score}" WhyNot="{Binding Yours.WhyNot}" />
+                                            <controls:ScoreText Grid.Column="2" Score="{Binding A.Score}" WhyNot="{Binding A.WhyNot}" />
+                                            <controls:ScoreText Grid.Column="3" Score="{Binding B.Score}" WhyNot="{Binding B.WhyNot}" />
+                                            <controls:ScoreText Grid.Column="4" Score="{Binding C.Score}" WhyNot="{Binding C.WhyNot}" />
                                         </Grid>
                                     </VerticalStackLayout>
                                 </DataTemplate>
@@ -64,13 +52,13 @@
                         </VerticalStackLayout>
 
                         <Grid ColumnDefinitions="92,*,*,*,*" ColumnSpacing="14">
-                            <Button Grid.Column="2" Text="See in store" Command="{Binding OpenSlot1Command}"
+                            <Button Grid.Column="2" Text="See in store" Command="{Binding Slot1.OpenStoreCommand}"
                                     Style="{StaticResource QuietButton}" HorizontalOptions="Start"
                                     SemanticProperties.Hint="Opens the store page in your browser" />
-                            <Button Grid.Column="3" Text="See in store" Command="{Binding OpenSlot2Command}"
+                            <Button Grid.Column="3" Text="See in store" Command="{Binding Slot2.OpenStoreCommand}"
                                     Style="{StaticResource QuietButton}" HorizontalOptions="Start"
                                     SemanticProperties.Hint="Opens the store page in your browser" />
-                            <Button Grid.Column="4" Text="See in store" Command="{Binding OpenSlot3Command}"
+                            <Button Grid.Column="4" Text="See in store" Command="{Binding Slot3.OpenStoreCommand}"
                                     Style="{StaticResource QuietButton}" HorizontalOptions="Start"
                                     SemanticProperties.Hint="Opens the store page in your browser" />
                         </Grid>
@@ -92,12 +80,12 @@
 
                     <ScrollView Orientation="Horizontal" IsVisible="{Binding IsSpecsOpen}">
                         <VerticalStackLayout x:Name="SpecTable" Padding="12,0,12,12">
-                            <Label Text="A check mark shows the best one in each row. Points are rounded test averages: Geekbench 6 for processors, 3DMark Time Spy for graphics."
+                            <Label Text="A check mark shows the best one in each row. Points are rounded test averages: Geekbench 6 for processors, 3DMark Time Spy for graphics. Macs can't run Time Spy, so theirs are worked out from another 3DMark test."
                                    Style="{StaticResource SecondaryText}" Margin="0,0,0,10" />
                             <Grid ColumnDefinitions="1.2*,*,*,*" ColumnSpacing="14">
-                                <Label Grid.Column="1" Text="{Binding Slot1.DisplayName}" Style="{StaticResource BodyStrongText}" />
-                                <Label Grid.Column="2" Text="{Binding Slot2.DisplayName}" Style="{StaticResource BodyStrongText}" />
-                                <Label Grid.Column="3" Text="{Binding Slot3.DisplayName}" Style="{StaticResource BodyStrongText}" />
+                                <Label Grid.Column="1" Text="{Binding Slot1.Name}" Style="{StaticResource BodyStrongText}" />
+                                <Label Grid.Column="2" Text="{Binding Slot2.Name}" Style="{StaticResource BodyStrongText}" />
+                                <Label Grid.Column="3" Text="{Binding Slot3.Name}" Style="{StaticResource BodyStrongText}" />
                             </Grid>
                             <VerticalStackLayout BindableLayout.ItemsSource="{Binding SpecGroups}">
                                 <BindableLayout.ItemTemplate>
@@ -127,7 +115,7 @@
             </Border>
 
             <Label Style="{StaticResource CaptionText}" Margin="0,14,0,0"
-                   Text="Checked in December 2026. Each price is for the exact version listed here. Prices change often, so check with the store before you buy." />
+                   Text="Checked in December 2026. Each entry is the cheapest version we found new, at its price that day. Prices change often, so check with the store before you buy. When a maker doesn't say how smooth or colorful a screen is, we score it as a basic one." />
 
         </VerticalStackLayout>
     </ScrollView>

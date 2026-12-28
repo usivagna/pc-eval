@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:PCEval.Controls"
+             xmlns:vm="clr-namespace:PCEval.ViewModels"
+             x:Class="PCEval.Views.LaptopPickerPage"
+             x:DataType="vm:LaptopPickerViewModel"
+             BackgroundColor="{AppThemeBinding Light={StaticResource MicaLight}, Dark={StaticResource MicaDark}}"
+             Title="Choose a laptop">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*" MaximumWidthRequest="860" Padding="24,28,24,24">
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <Label Text="Choose a laptop" Style="{StaticResource HeroText}" FontSize="30" SemanticProperties.HeadingLevel="Level1" />
+            <Button Grid.Column="1" Text="Cancel" Clicked="OnCancel" Style="{StaticResource QuietButton}" VerticalOptions="Center" />
+        </Grid>
+        <Label Grid.Row="1" Text="{Binding Subtitle}" Style="{StaticResource LeadText}" Margin="0,6,0,16" />
+
+        <VerticalStackLayout Grid.Row="2" Spacing="4">
+            <SearchBar x:Name="SearchBox" Text="{Binding Words}" Placeholder="Search by name, brand or chip" />
+            <FlexLayout Wrap="Wrap" AlignItems="Center">
+                <Picker ItemsSource="{Binding Brands}" SelectedItem="{Binding Brand}" ItemDisplayBinding="{Binding Label, x:DataType=vm:FilterChoice}"
+                        SemanticProperties.Description="Brand" Margin="0,4,8,4" />
+                <Picker ItemsSource="{Binding Prices}" SelectedItem="{Binding Price}" ItemDisplayBinding="{Binding Label, x:DataType=vm:FilterChoice}"
+                        SemanticProperties.Description="Price" Margin="0,4,8,4" />
+                <Picker ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" ItemDisplayBinding="{Binding Label, x:DataType=vm:FilterChoice}"
+                        SemanticProperties.Description="Kind of laptop" Margin="0,4,8,4" />
+                <Picker ItemsSource="{Binding Orders}" SelectedItem="{Binding Order}" ItemDisplayBinding="{Binding Label, x:DataType=vm:FilterChoice}"
+                        SemanticProperties.Description="Order" Margin="0,4,8,4" />
+            </FlexLayout>
+            <Label Text="{Binding CountText}" Style="{StaticResource SecondaryText}" Margin="2,4,0,8" />
+        </VerticalStackLayout>
+
+        <Border Grid.Row="3" Style="{StaticResource ListCard}">
+            <Grid>
+                <CollectionView x:Name="List" ItemsSource="{Binding Results}" SelectionMode="Single" SelectionChanged="OnChosen">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LaptopChoice">
+                            <Grid ColumnDefinitions="*,120,72" ColumnSpacing="16" Padding="12,10"
+                                  SemanticProperties.Description="{Binding ReadAloud}">
+                                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding Name}" Style="{StaticResource RowTitleText}" FontSize="15" />
+                                    <Label Text="{Binding Summary}" Style="{StaticResource SecondaryText}" FontSize="13" />
+                                </VerticalStackLayout>
+                                <controls:ScoreText Grid.Column="1" Score="{Binding Score}" VerticalOptions="Center" />
+                                <Label Grid.Column="2" Text="{Binding Price}" Style="{StaticResource BodyText}"
+                                       HorizontalTextAlignment="End" VerticalOptions="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+                <VerticalStackLayout IsVisible="{Binding HasNoResults}" Spacing="12" Padding="24" HorizontalOptions="Center" VerticalOptions="Center">
+                    <Label Text="Nothing matches. Try fewer words or other filters." Style="{StaticResource BodyText}" />
+                    <Button Text="Clear search and filters" Command="{Binding ClearCommand}" Style="{StaticResource QuietButton}" HorizontalOptions="Center" />
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

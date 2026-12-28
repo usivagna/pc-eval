@@ -20,7 +20,7 @@ public static class ProcessorLogic
     private const string Ultra  = @"ultra x?(?<tier>[3579]) ";
     private const string Core   = @"i(?<tier>[3579])[- ]";
     private const string Ryzen  = @"ryzen (?<tier>[3579]) (?:pro )?";
-    private const string RyzenAi = @"ryzen ai (?<tier>[3579]) (?:pro |hx )*";
+    private const string RyzenAi = @"ryzen ai (?<tier>[3579]) (?:pro |hx |h )*p?";
 
     // Checked top to bottom; the first match wins, so specific patterns come before general ones.
     private static readonly Family[] Families =
@@ -41,6 +41,7 @@ public static class ProcessorLogic
         new(@"arc g3",            2630, 13400, 2026, 46), // handhelds
 
         // ── Intel Core without "Ultra" (2024 on) and the low-power N chips ─
+        new(@"core 3 304",                         2420,  6200, 2026, 16), // one fast core instead of two
         new(@"core [357] 3\d\d",                   2560,  7700, 2026, 16),
         new(@"core (?<tier>[3579]) [12]\d\dh",     2460,  9900, 2025),
         new(@"core (?<tier>[3579]) [12]\d\du",     2430,  7900, 2024),
@@ -106,8 +107,10 @@ public static class ProcessorLogic
 
         // ── AMD Ryzen AI ──────────────────────────────────────────────────
         new(@"ryzen ai max\+? (?:pro )?(?:39[25]|49\d)", 2940, 17600, 2025, 50),
+        new(@"ryzen ai max (?:pro )?[34]80", 2820, 11200, 2025, 50), // six cores
         new(@"ryzen ai max",         2880, 15300, 2025, 50),
         new(@"ryzen ai 5 (?:pro )?[34]30", 2530, 7800, 2025, 50), // two cores fewer
+        new(@"ryzen ai [57] (?:pro |h )*p?4(?:35|40|45)\b", 2600, 10100, 2026, 50), // six cores
         new(RyzenAi + @"4\d\d",      2690, 11000, 2026, 50),
         new(RyzenAi + @"3\d\d",      2680, 11000, 2024, 50),
         new(RyzenAi + @"[5-9]\d\d",  2850, 12000, null, IsEstimate: true),
@@ -174,6 +177,7 @@ public static class ProcessorLogic
         new(@"snapdragon x2\b",                   3100, 11500, 2026, 80),
         new(@"snapdragon x[3-9]",                 3900, 16000, null, IsEstimate: true),
         new(@"snapdragon x\b",                    2130, 10600, 2025, 45),
+        new(@"snapdragon c\b|snapdragon.*\bc1-\d", 1010,  3040, 2026, 12),
         new(@"microsoft sq3|8cx gen 3",           1550,  6100, 2022, 15),
         new(@"microsoft sq[12]|8cx",               960,  3400, 2020),
         new(@"microsoft sq|snapdragon",            650,  1800, null, IsEstimate: true),
@@ -237,6 +241,8 @@ public static class ProcessorLogic
     /// <summary>True for chips that run most Windows apps through translation.</summary>
     public static bool IsArm(string? model) =>
         model is not null && Regex.IsMatch(model, @"snapdragon|qualcomm|microsoft sq|nvidia", RegexOptions.IgnoreCase);
+
+    public static bool IsApple(string? model) => model?.StartsWith("Apple", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>"11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz" becomes "Intel Core i7-1185G7".</summary>
     public static string CleanName(string model)

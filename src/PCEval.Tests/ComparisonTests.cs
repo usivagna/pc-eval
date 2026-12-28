@@ -58,19 +58,88 @@ public class ComparisonTests
         Assert.Contains("didn't report enough", result.Summary);
     }
 
-    [Fact]
-    public void Catalog_EveryLaptopGetsAScoreForEveryPart()
-    {
-        var laptops = JsonSerializer.Deserialize<List<OemSystem>>(
+    private static readonly List<OemSystem> Catalog =
+    [
+        .. JsonSerializer.Deserialize<List<OemSystem>>(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "oem-catalog.json")),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.NotEmpty(laptops);
-        Assert.All(laptops, laptop =>
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!,
+        .. MacLineupLogic.AsCatalog,
+    ];
+
+    [Fact]
+    public void Catalog_EveryEntryIsScoredFromRealFigures()
+    {
+        Assert.All(Catalog, laptop =>
         {
-            var report = OemCatalogLogic.Score(laptop);
-            Assert.All(report.Parts, p => Assert.True(p.Score.HasValue, $"{laptop.Model}: {p.Kind} has no score"));
-            Assert.False(ProcessorLogic.Rate(laptop.ChipModel)!.IsEstimate, $"{laptop.Model}: we have no figures for {laptop.ChipModel}");
+            var missing = OemCatalogLogic.Score(laptop).Parts.Where(p => p.Score is null).Select(p => p.Kind);
+            Assert.Equal(laptop.HasScreen ? [] : [PartKind.Display], missing);
+            Assert.False(ProcessorLogic.Rate(laptop.ChipModel)!.IsEstimate, $"{laptop.DisplayName}: we have no figures for {laptop.ChipModel}");
         });
+    }
+
+    [Fact]
+    public void Catalog_EveryEntryCanBeToldApartAndBought()
+    {
+        Assert.Equal(Catalog.Count, Catalog.Select(l => l.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(Catalog, laptop =>
+        {
+            Assert.Contains(laptop.Kind, OemCatalogLogic.Kinds);
+            Assert.True(laptop.PriceUsd > 0, laptop.DisplayName);
+            Assert.StartsWith("https://", laptop.ShopUrl);
+        });
+    }
+
+    [Fact]
+    public void Catalog_IncludesEveryMac_WithApplesOwnAiFeatures()
+    {
+        var macs = OemCatalogLogic.Find(Catalog, new LaptopSearch(Brand: "Apple"));
+        Assert.Equal(MacLineupLogic.Lineup.Count, macs.Count);
+        // Apple publishes no AI speed. That must not read as "no AI chip".
+        Assert.All(macs, mac => Assert.True(OemCatalogLogic.Score(mac)[PartKind.Ai].Score >= 7, mac.DisplayName));
+    }
+
+    [Theory]
+    [InlineData("macbook air", "MacBook Air")]
+    [InlineData("14 dell", "Dell")]           // words in any order
+    [InlineData("RTX 5070 msi", "MSI")]       // by graphics chip
+    [InlineData("2-in-1 surface", "Surface Pro")]
+    public void Find_MatchesEveryWord(string words, string everyNameContains)
+    {
+        var found = OemCatalogLogic.Find(Catalog, new LaptopSearch(words));
+        Assert.NotEmpty(found);
+        Assert.All(found, l => Assert.Contains(everyNameContains, l.DisplayName));
+    }
+
+    [Fact]
+    public void Find_PutsNameMatchesBeforeOtherDetails() => // MacBook Pros match too: they have a Mini-LED screen
+        Assert.StartsWith("Mac mini", OemCatalogLogic.Find(Catalog, new LaptopSearch("mac mini"))[0].Model);
+
+    [Fact]
+    public void Find_CombinesFilters_AndPutsTheBestFirst()
+    {
+        var found = OemCatalogLogic.Find(Catalog, new LaptopSearch(Brand: "HP", Kind: "2-in-1", MinPrice: 500, MaxPrice: 1500));
+        Assert.NotEmpty(found);
+        Assert.All(found, l => Assert.True(l is { Brand: "HP", Kind: "2-in-1", PriceUsd: >= 500 and < 1500 }, l.DisplayName));
+        var scores = found.Select(l => OemCatalogLogic.Score(l).Score).ToList();
+        Assert.Equal(scores.OrderDescending(), scores);
+
+        // A Mac Studio outscores nearly everything, but people came here for a laptop.
+        Assert.False(OemCatalogLogic.Find(Catalog, new LaptopSearch())[0].IsDesktop);
+        Assert.Equal(Catalog.Min(l => l.PriceUsd), OemCatalogLogic.Find(Catalog, new LaptopSearch(Order: LaptopOrder.LowestPrice))[0].PriceUsd);
+        Assert.Empty(OemCatalogLogic.Find(Catalog, new LaptopSearch("no such laptop")));
+    }
+
+    [Fact]
+    public void Score_ScreenDetailsTheMakerLeavesOut_CountAsBasic()
+    {
+        OemSystem Laptop(string gamut, int hz) => new()
+        {
+            Brand = "Test", Model = "Laptop", ChipModel = "Intel Core Ultra 5 325", GpuModel = "Intel Graphics", MemoryGb = 16, StorageGb = 512,
+            DisplaySizeInches = 14, DisplayResolution = "1920×1200", DisplayColorGamut = gamut, DisplayRefreshHz = hz,
+        };
+        int? Display(string gamut, int hz) => OemCatalogLogic.Score(Laptop(gamut, hz))[PartKind.Display].Score;
+        Assert.Equal(Display("62% sRGB", 60), Display("", 0));
+        Assert.True(Display("", 0) < Display("100% DCI-P3", 120));
     }
 
     [Fact]

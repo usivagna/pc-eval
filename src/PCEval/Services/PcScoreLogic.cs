@@ -297,6 +297,7 @@ public static class PcScoreLogic
         var speed = ProcessorLogic.Rate(processor?.CpuModel);
         bool npuFound = system?.NpuName is not null;
         if (processor?.CpuModel is null && !npuFound) return (NotChecked(PartKind.Ai, upgrade), null);
+        if (ProcessorLogic.IsApple(processor?.CpuModel)) return (ScoreMacAi(system?.TotalRamGb, upgrade), null);
 
         // An AI chip in a processor we don't have figures for: say so rather than guess.
         if (npuFound && speed is null or { IsEstimate: true })
@@ -336,6 +337,17 @@ public static class PcScoreLogic
         ];
         return (new PartScore(PartKind.Ai, score, headline, facts), windowsAi);
     }
+
+    /// <summary>
+    /// Apple gives no speed for its newest AI chips, but every Mac it sells runs Apple's own AI
+    /// features. What sets Macs apart is memory, which decides how big an AI app they can run.
+    /// </summary>
+    private static PartScore ScoreMacAi(double? memoryGb, SpecFact upgrade) =>
+        new(PartKind.Ai, memoryGb switch { >= 23 => 10, >= 15 => 9, _ => 7 }, "Runs Apple's own AI features on the Mac itself.",
+        [
+            new("AI chip", "Yes", "Apple calls it the Neural Engine."),
+            upgrade,
+        ]);
 
     // ── Display ───────────────────────────────────────────────────────────
 
